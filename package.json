@@ -1,0 +1,13 @@
+{
+  "name": "mandarin-listen",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MandarinListen — Mobile-first Taiwanese Traditional Mandarin listening PWA aligned with NAER TBCL 2026 Revised Vocabulary List.",
+  "scripts": {
+    "dev": "python3 -m http.server 4174 --directory public",
+    "verify-data": "node scripts/verify_dataset.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check": "npm run verify-data && npm test && node --check src/worker.js && node --check functions/api/sync.js && node --check functions/api/stats.js && node --check public/js/app.js && node --check public/js/audio-engine.js && node --check public/js/browser-guard.js && node --check public/js/data-store.js && node --check public/js/quiz-engine.js && node --check public/js/screen-code.js && node --check public/js/srs.js && node --check public/js/stats-client.js && node --check public/js/storage.js && node --check public/js/sync-client.js && node --check public/js/sync-logic.js"
+  }
+}

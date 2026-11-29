@@ -1,0 +1,27 @@
+{
+  // MandarinListen — Cloudflare Workers + Static Assets (ES Module) Configuration
+  // Static assets (HTML / CSS / JS / 7-level TBCL JSON) are served directly by Assets (unlimited, $0).
+  // Only /api/* (D1 sync & global trends) and /audio/* (R2 Taiwanese Mandarin MP3) hit the Worker.
+  "name": "mandarin-listen",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-10-23",
+  "assets": {
+    "directory": "public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/audio/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mandarin-listen-d1",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "AUDIO_BUCKET",
+      "bucket_name": "mandarin-listen-audio"
+    }
+  ]
+}

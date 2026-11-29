@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="28" fill="#115E59"/>
+  <rect x="6" y="6" width="116" height="116" rx="22" stroke="#F9F7F2" stroke-opacity="0.22" stroke-width="2"/>
+  <!-- Stylized ear + four Mandarin tone contours -->
+  <path d="M46 34C34 48 28 60 28 72C28 89 39.5 100 54 100C66.5 100 76 91.5 78 79.5" stroke="#F9F7F2" stroke-width="7.5" stroke-linecap="round"/>
+  <!-- Persimmon seal dot + tone arc -->
+  <circle cx="53" cy="72" r="10.5" fill="#D97736"/>
+  <!-- Tone wave arcs (1st high flat + rising/falling contours) -->
+  <path d="M75 43L98 43" stroke="#F9F7F2" stroke-width="6" stroke-linecap="round"/>
+  <path d="M75 61L98 52" stroke="#F9F7F2" stroke-opacity="0.9" stroke-width="6" stroke-linecap="round"/>
+  <path d="M75 73L86.5 82L98 73" stroke="#F3C178" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M76 92L98 99" stroke="#F9F7F2" stroke-opacity="0.72" stroke-width="6" stroke-linecap="round"/>
+</svg>

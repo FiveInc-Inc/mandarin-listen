@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="paper">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>MandarinListen — Taiwanese Traditional Mandarin Listening PWA (TBCL 2026)</title>
+  <meta name="description" content="5 minutes a day to train your ear for authentic Taiwanese Traditional Mandarin. Aligned with NAER TBCL 2026 (13,290 words across 7 levels) with Pinyin/Zhuyin toggle, tone-minimal-pair traps, sentence cloze, and commute ear-training loop." />
+  <link rel="canonical" href="https://mandarin-listen.fiveinc.studio/" />
+  <meta name="theme-color" content="#115E59" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="MandarinListen" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles/app.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img class="brand-icon" src="icons/icon.svg" alt="MandarinListen icon" width="34" height="34" />
+        <div class="brand-text">
+          <h1 class="brand-title">MandarinListen</h1>
+          <span class="brand-sub">Taiwanese Mandarin · TBCL 2026</span>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <button id="btn-script" class="ctrl-pill accent-pill" type="button" title="Toggle Script Aid (Pinyin / Zhuyin / Both / Hanzi Only)">Pinyin</button>
+        <button id="btn-voice" class="ctrl-pill" type="button" title="Switch Taiwanese Voice (HsiaoChen Female / YunJhe Male)">TW ♀</button>
+        <button id="btn-rate" class="ctrl-pill" type="button" title="Playback Speed">0.9x</button>
+        <button id="btn-theme" class="ctrl-pill" type="button" title="Switch Theme (Paper / Dark / E-Ink)">Paper</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="inapp-banner" class="inapp-banner" role="alert" style="display: none;"></div>
+
+  <main class="app-main">
+    <!-- ==================== 1. HOME: DAILY 5 MINUTES ==================== -->
+    <section id="view-home" class="view-panel active" aria-label="Daily 5-minute overview">
+      <div class="hero-card">
+        <div class="hero-top">
+          <div>
+            <p class="hero-greeting">5 minutes a day for real Taiwanese Traditional Mandarin</p>
+            <h2 class="hero-heading" id="home-headline">Ready to train your ear?</h2>
+            <p class="hero-desc" id="home-subtitle">NAER TBCL 2026 Revised List · 7 Levels · 13,290 words</p>
+          </div>
+          <div class="streak-badge" aria-label="Daily streak">
+            <span class="streak-num" id="home-streak">0</span>
+            <span class="streak-lbl">Day Streak</span>
+          </div>
+        </div>
+
+        <div class="kpi-row">
+          <div class="kpi-box">
+            <div class="kpi-val" id="kpi-due">0</div>
+            <div class="kpi-lbl">Due Today</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val" id="kpi-mistakes">0</div>
+            <div class="kpi-lbl">Mistake Bank</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val" id="kpi-mastered">0</div>
+            <div class="kpi-lbl">Mastered</div>
+          </div>
+        </div>
+
+        <div class="goal-bar-wrap">
+          <div class="goal-bar-head">
+            <span>Daily Listening Goal</span>
+            <strong id="home-goal-text">0 / 20 items</strong>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="home-goal-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="scope-strip" id="home-scope-strip" role="tablist" aria-label="Study level scope">
+          <button class="chip active" data-scope="bandA" type="button">Band A · L1–L3</button>
+          <button class="chip" data-scope="bandB" type="button">Band B · L4–L5</button>
+          <button class="chip" data-scope="bandC" type="button">Band C · L6–L7</button>
+          <button class="chip" data-scope="1" type="button">L1</button>
+          <button class="chip" data-scope="2" type="button">L2</button>
+          <button class="chip" data-scope="3" type="button">L3</button>
+          <button class="chip" data-scope="4" type="button">L4</button>
+          <button class="chip" data-scope="5" type="button">L5</button>
+          <button class="chip" data-scope="6" type="button">L6</button>
+          <button class="chip" data-scope="7" type="button">L7</button>
+          <button class="chip" data-scope="traps" type="button">Tone Traps</button>
+          <button class="chip" data-scope="mistakes" type="button">Mistakes Only</button>
+          <button class="chip" data-scope="all" type="button">All 7 Levels</button>
+        </div>
+
+        <div class="mode-grid">
+          <button id="start-blind-btn" class="mode-btn primary" type="button">
+            <span class="mode-ico" aria-hidden="true">🎧</span>
+            <span>
+              <span class="mode-name">Blind Listening (4-Choice)</span>
+              <span class="mode-sub">Audio first with tone-minimal-pair traps</span>
+            </span>
+          </button>
+
+          <button id="start-context-btn" class="mode-btn" type="button">
+            <span class="mode-ico" aria-hidden="true">💬</span>
+            <span>
+              <span class="mode-name">Context Sentence Cloze</span>
+              <span class="mode-sub">Catch target words inside real Taiwan sentences</span>
+            </span>
+          </button>
+
+          <button id="start-commute-btn" class="mode-btn" type="button">
+            <span class="mode-ico" aria-hidden="true">🚇</span>
+            <span>
+              <span class="mode-name">Commute Ear-Training Loop</span>
+              <span class="mode-sub">Hands-free pure-MP3 loop with lockscreen controls</span>
+            </span>
+          </button>
+
+          <button id="open-mistakes-btn" class="mode-btn" type="button">
+            <span class="mode-ico" aria-hidden="true">📌</span>
+            <span>
+              <span class="mode-name">Mistake Bank &amp; Explorer</span>
+              <span class="mode-sub">Search 13,290 words, tone traps &amp; affixes</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <section class="card" style="margin-top: 14px;" aria-label="TBCL 7-level mastery progress">
+        <div class="section-head">
+          <h3 class="section-title">TBCL 2026 · 7-Level Mastery</h3>
+          <span class="section-meta" id="audio-engine-badge">System zh-TW</span>
+        </div>
+        <div class="level-list" id="home-level-list"></div>
+      </section>
+
+      <section class="card" id="home-trends-card" style="margin-top: 14px;" aria-label="Global daily listening trends">
+        <div class="section-head">
+          <h3 class="section-title">🌏 Global Daily Listening Trends</h3>
+          <span class="section-meta" id="trends-meta">Updated every 5 min · Anonymous</span>
+        </div>
+        <div class="trends-summary">
+          <div class="trends-total-box">
+            <span class="trends-total-num" id="trends-total-count">—</span>
+            <span class="trends-total-lbl" id="trends-total-sub">Global practices logged today</span>
+          </div>
+          <div class="trends-tabs" role="tablist" aria-label="Trends ranking switch">
+            <button class="chip active" type="button" data-trend-tab="hot">🔥 Hot Words</button>
+            <button class="chip" type="button" data-trend-tab="hard">⚡ Most Missed</button>
+          </div>
+        </div>
+        <div class="trends-list" id="trends-word-list">
+          <p class="section-meta" style="margin: 8px 0 0;">Loading global trends…</p>
+        </div>
+      </section>
+
+      <section class="card attribution-box" style="margin-top: 14px;" aria-label="Open data sources and licenses">
+        <div class="section-head" style="margin-bottom: 6px;">
+          <h3 class="section-title">Open Datasets &amp; Licenses</h3>
+        </div>
+        <p id="attr-tbcl">
+          Vocabulary, leveling, Zhuyin, and Pinyin: National Academy for Educational Research (NAER)
+          <a href="https://coct.naer.edu.tw/page.jsp?ID=4" target="_blank" rel="noopener noreferrer">TBCL 2026 Revised Vocabulary List</a>
+          (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).
+        </p>
+        <p id="attr-cedict">
+          English glosses: <a href="https://www.mdbg.net/chinese/dictionary?page=cc-cedict" target="_blank" rel="noopener noreferrer">CC-CEDICT</a>
+          (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>).
+          Bilingual sentences: <a href="https://tatoeba.org/" target="_blank" rel="noopener noreferrer">Tatoeba Project</a>
+          (<a href="https://creativecommons.org/licenses/by/2.0/fr/" target="_blank" rel="noopener noreferrer">CC BY 2.0 FR</a>),
+          localized to Taiwan Traditional Chinese via OpenCC (<code>s2twp</code>).
+        </p>
+        <p>Progress stays on your device by default with zero accounts and zero PII. Export JSON backups or enable anonymous sync in Explorer.</p>
+        <div style="margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap;">
+          <button id="btn-open-licenses" class="btn btn-sm" type="button">📜 Full Open Licenses (CC BY / BY-SA)</button>
+          <button id="btn-share-line" class="btn btn-sm" type="button">📤 Copy External-Browser Share Link</button>
+        </div>
+      </section>
+    </section>
+
+    <!-- ==================== 2. BLIND LISTENING (4-CHOICE) ==================== -->
+    <section id="view-blind" class="view-panel" aria-label="Blind listening 4-choice quiz">
+      <div class="quiz-header">
+        <button id="blind-back-btn" class="btn btn-sm" type="button">← Home</button>
+        <span class="quiz-progress-text" id="blind-progress">1 / 15</span>
+        <span class="section-meta" id="blind-scope-label">Band A · L1–L3</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="blind-bar" style="width: 0%"></div>
+      </div>
+
+      <div id="blind-stage-wrap">
+        <div class="audio-stage">
+          <div class="stage-pill" id="blind-tag">Blind Mode · Listen before reading</div>
+          <div>
+            <button id="blind-play-btn" class="play-orb" type="button" aria-label="Play Mandarin word pronunciation">
+              <span class="wave-bars" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span>
+              </span>
+            </button>
+          </div>
+          <p class="section-meta" id="blind-hint-line">Tap orb to replay (Spacebar)</p>
+          <div class="audio-actions">
+            <button id="blind-slow-btn" class="btn btn-sm" type="button">🐢 Slow 0.72x</button>
+            <button id="blind-clue-btn" class="btn btn-sm" type="button">💡 Tone Clue</button>
+          </div>
+        </div>
+
+        <div class="choices-grid" id="blind-choices" role="radiogroup" aria-label="English meaning choices"></div>
+
+        <div id="blind-reveal" class="reveal-card" style="display: none;"></div>
+      </div>
+
+      <div id="blind-summary" class="card" style="display: none; margin-top: 14px;"></div>
+    </section>
+
+    <!-- ==================== 3. CONTEXT SENTENCE LISTENING ==================== -->
+    <section id="view-context" class="view-panel" aria-label="Context sentence listening cloze">
+      <div class="quiz-header">
+        <button id="context-back-btn" class="btn btn-sm" type="button">← Home</button>
+        <span class="quiz-progress-text" id="context-progress">1 / 15</span>
+        <span class="section-meta" id="context-scope-label">Band A · L1–L3</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="context-bar" style="width: 0%"></div>
+      </div>
+
+      <div id="context-stage-wrap">
+        <div class="audio-stage">
+          <div class="stage-pill" id="context-tag">Context Cloze · Catch the missing word</div>
+          <div>
+            <button id="context-play-btn" class="play-orb" type="button" aria-label="Play full Mandarin sentence">
+              <span class="wave-bars" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span>
+              </span>
+            </button>
+          </div>
+          <p class="context-sentence" id="context-sentence-box">Loading sentence…</p>
+          <div class="audio-actions">
+            <button id="context-slow-btn" class="btn btn-sm" type="button">🐢 Slow Sentence</button>
+            <button id="context-word-only-btn" class="btn btn-sm" type="button">🔊 Target Word Only</button>
+          </div>
+        </div>
+
+        <div class="choices-grid" id="context-choices" role="radiogroup" aria-label="Mandarin word choices"></div>
+
+        <div id="context-reveal" class="reveal-card" style="display: none;"></div>
+      </div>
+
+      <div id="context-summary" class="card" style="display: none; margin-top: 14px;"></div>
+    </section>
+
+    <!-- ==================== 4. COMMUTE EAR-TRAINING LOOP ==================== -->
+    <section id="view-commute" class="view-panel" aria-label="Commute ear-training auto loop">
+      <div class="commute-stage">
+        <span class="commute-phase" id="commute-phase">Ready · Hands-free ear training</span>
+        <h2 class="commute-word" id="commute-word">MandarinListen</h2>
+        <p class="commute-phonetic" id="commute-phonetic">Press play to begin pure-MP3 Taiwanese Mandarin loop</p>
+        <p class="commute-en" id="commute-en">3-word prefetch · Persistent Cache Storage · Lockscreen controls</p>
+        <p class="commute-ex" id="commute-ex"></p>
+        <p class="commute-ex-en" id="commute-ex-en"></p>
+
+        <div class="commute-controls">
+          <button id="commute-prev-btn" class="commute-round-btn" type="button" aria-label="Previous word">⏮</button>
+          <button id="commute-toggle-btn" class="commute-round-btn main" type="button" aria-label="Play or pause commute loop">▶</button>
+          <button id="commute-next-btn" class="commute-round-btn" type="button" aria-label="Next word">⏭</button>
+        </div>
+
+        <p class="section-meta" style="margin-top: 14px;" id="commute-counter">0 / 0 · Sleep timer: Off</p>
+      </div>
+
+      <section class="card" style="margin-top: 14px;">
+        <div class="section-head">
+          <h3 class="section-title">Loop Settings</h3>
+          <span class="section-meta">Headphone &amp; lockscreen controls</span>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="commute-scope">Playlist Source</label>
+            <select id="commute-scope">
+              <option value="due">Due Reviews First</option>
+              <option value="mistakes">Mistake Bank Drill</option>
+              <option value="bandA">Band A · Basic (L1–L3)</option>
+              <option value="bandB">Band B · Intermediate (L4–L5)</option>
+              <option value="bandC">Band C · Proficient (L6–L7)</option>
+              <option value="1">Level 1 (400 words)</option>
+              <option value="2">Level 2 (402 words)</option>
+              <option value="3">Level 3 (467 words)</option>
+              <option value="4">Level 4 (1,440 words)</option>
+              <option value="5">Level 5 (2,642 words)</option>
+              <option value="6">Level 6 (3,854 words)</option>
+              <option value="7">Level 7 (4,085 words)</option>
+              <option value="traps">Tone Traps &amp; Minimal Pairs</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="commute-pattern">Audio Pattern</label>
+            <select id="commute-pattern">
+              <option value="immersive">Pure-MP3 Immersive (Default): Word → 1.2s → Sentence → Word</option>
+              <option value="intensive">Slow-Fast Intensive (Pure MP3): Word ×2 (1.0x + 0.78x) → Sentence ×2</option>
+              <option value="sentence">Sentence-First Blind (Pure MP3): Sentence → 1.5s → Word → Sentence</option>
+              <option value="bilingual">Bilingual Gloss (EN TTS): Word → Sentence → English → Word</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="commute-timer">Sleep / Commute Timer</label>
+            <select id="commute-timer">
+              <option value="0">No limit</option>
+              <option value="5">5 minutes</option>
+              <option value="10">10 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="commute-shuffle">Play Order</label>
+            <select id="commute-shuffle">
+              <option value="srs">Smart SRS (Due &amp; Mistakes first)</option>
+              <option value="random">Shuffled Random</option>
+            </select>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ==================== 5. EXPLORER, APPENDIX, SYNC & BACKUP ==================== -->
+    <section id="view-library" class="view-panel" aria-label="Vocabulary explorer and settings">
+      <div class="card">
+        <div class="section-head">
+          <h2 class="section-title">TBCL Explorer &amp; Mistake Bank</h2>
+          <span class="section-meta" id="lib-count-label">Loading…</span>
+        </div>
+
+        <div class="search-bar">
+          <input id="lib-search" type="search" placeholder="Search Hanzi, Pinyin, Zhuyin, or English (e.g. 睡覺, mai, ㄇㄞˇ, dumpling)" aria-label="Search vocabulary" />
+        </div>
+
+        <div class="scope-strip" id="lib-filter-strip">
+          <button class="chip active" data-filter="all" type="button">All</button>
+          <button class="chip" data-filter="mistakes" type="button">Mistakes</button>
+          <button class="chip" data-filter="traps" type="button">Tone Traps</button>
+          <button class="chip" data-filter="mastered" type="button">Mastered</button>
+          <button class="chip" data-filter="1" type="button">L1</button>
+          <button class="chip" data-filter="2" type="button">L2</button>
+          <button class="chip" data-filter="3" type="button">L3</button>
+          <button class="chip" data-filter="4" type="button">L4</button>
+          <button class="chip" data-filter="5" type="button">L5</button>
+          <button class="chip" data-filter="6" type="button">L6</button>
+          <button class="chip" data-filter="7" type="button">L7</button>
+        </div>
+
+        <div class="word-list" id="lib-word-list"></div>
+        <div style="margin-top: 12px; text-align: center;">
+          <button id="lib-load-more" class="btn btn-sm" type="button" style="display: none;">Load More Words</button>
+        </div>
+      </div>
+
+      <section class="card" style="margin-top: 14px;">
+        <div class="section-head">
+          <h3 class="section-title">TBCL 2026 Appendix (Tap any item to hear)</h3>
+          <span class="section-meta" id="lib-appendix-meta">73 Affixes · 146 Extended</span>
+        </div>
+        <div id="lib-appendix-list"></div>
+      </section>
+
+      <section class="card" style="margin-top: 14px;" aria-label="Anonymous cross-device cloud sync">
+        <div class="section-head">
+          <h3 class="section-title">☁️ Anonymous Cloud Sync (No Account)</h3>
+          <span class="section-meta" id="sync-status-badge">Local Only</span>
+        </div>
+        <p class="section-meta" style="margin: 0 0 12px;">
+          No email, no password, zero PII. Generate an anonymous sync code and enter it on another device to losslessly merge your SRS progress.
+        </p>
+
+        <div id="sync-unbound-box">
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+            <button id="btn-sync-create" class="btn btn-sm btn-primary" type="button">✨ Generate New Sync Code</button>
+          </div>
+          <div class="search-bar" style="margin-bottom: 0;">
+            <input id="input-sync-code" type="text" placeholder="Or paste a sync code (e.g. ML-7K9M-2P4X-8Q3R)" aria-label="Enter sync code" />
+            <button id="btn-sync-bind" class="btn btn-sm" type="button">Link &amp; Merge</button>
+          </div>
+        </div>
+
+        <div id="sync-bound-box" style="display: none;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bg-subtle); border: 1px solid var(--border); margin-bottom: 10px;">
+            <div>
+              <div class="section-meta">Your Anonymous Sync Code</div>
+              <strong id="sync-code-display" style="font-family: var(--font-mono); font-size: 1rem; letter-spacing: 0.04em;"></strong>
+            </div>
+            <button id="btn-sync-copy" class="btn btn-sm" type="button">📋 Copy</button>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button id="btn-sync-now" class="btn btn-sm btn-primary" type="button">🔄 Sync Now</button>
+            <button id="btn-sync-unlink" class="btn btn-sm" type="button">Unlink Device</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top: 14px;">
+        <div class="section-head">
+          <h3 class="section-title">Study Preferences &amp; Local Backup</h3>
+          <span class="section-meta">Local JSON Export</span>
+        </div>
+        <div class="form-grid" style="margin-bottom: 12px;">
+          <div class="field">
+            <label for="setting-session-size">Questions per Session</label>
+            <select id="setting-session-size">
+              <option value="10">10 items (~3 min)</option>
+              <option value="15">15 items (~5 min)</option>
+              <option value="20">20 items (~7 min)</option>
+              <option value="30">30 items (~10 min)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="setting-daily-goal">Daily Review Goal</label>
+            <select id="setting-daily-goal">
+              <option value="15">15 items / day</option>
+              <option value="20">20 items / day</option>
+              <option value="30">30 items / day</option>
+              <option value="50">50 items / day</option>
+            </select>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button id="btn-export-backup" class="btn btn-sm" type="button">⬇ Export Backup JSON</button>
+          <button id="btn-import-backup" class="btn btn-sm" type="button">⬆ Import Backup JSON</button>
+          <button id="btn-reset-progress" class="btn btn-sm btn-danger" type="button">Reset Local Progress</button>
+          <input id="input-import-file" type="file" accept="application/json" class="sr-only" />
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <!-- One-handed Mobile Bottom Navigation -->
+  <nav class="bottom-nav" aria-label="Main navigation">
+    <div class="bottom-nav-inner">
+      <button class="nav-item active" data-tab="home" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>
+        <span>Today</span>
+      </button>
+      <button class="nav-item" data-tab="blind" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+        <span>Blind</span>
+      </button>
+      <button class="nav-item" data-tab="context" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Context</span>
+      </button>
+      <button class="nav-item" data-tab="commute" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        <span>Commute</span>
+      </button>
+      <button class="nav-item" data-tab="library" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span>Explorer</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- In-page Universal Modal (Word Detail / Licenses / Confirmations) -->
+  <div id="modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="modal-title" class="modal-title">Details</h3>
+        <button id="modal-close" class="btn btn-sm" type="button">Close</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

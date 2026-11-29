@@ -1,0 +1,132 @@
+name: Upload Pre-Recorded Taiwanese Mandarin MP3s to Cloudflare R2
+
+on:
+  workflow_dispatch:
+    inputs:
+      bucket_name:
+        description: "Cloudflare R2 Bucket Name"
+        required: true
+        default: "mandarin-listen-audio"
+      voices:
+        description: "Voices to upload (both = HsiaoChen Female + YunJhe Male; tw-f = Female only; tw-m = Male only)"
+        required: true
+        type: choice
+        default: "both"
+        options:
+          - both
+          - tw-f
+          - tw-m
+      levels:
+        description: "Levels to mark available in manifest.json (comma-separated, e.g. 1,2,3,4,5,6,7)"
+        required: true
+        default: "1,2,3,4,5,6,7"
+
+jobs:
+  upload-r2:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check required R2 Secrets
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ]; then
+            echo "::error::Please configure R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY in GitHub Repo Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Checkout orphan audio-packs branch
+        uses: actions/checkout@v4
+        with:
+          ref: audio-packs
+          fetch-depth: 1
+          path: audio_dl
+
+      - name: Install rclone
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq rclone
+
+      - name: Extract MP3 packs and generate same-origin manifest.json
+        env:
+          VOICES: ${{ inputs.voices }}
+          LEVELS: ${{ inputs.levels }}
+        run: |
+          mkdir -p audio_dist
+          shopt -s nullglob
+          if [ "$VOICES" = "both" ] || [ "$VOICES" = "tw-f" ]; then
+            for f in audio_dl/audio-tw-f-level-*.tar.gz; do
+              tar -xzf "$f" -C audio_dist
+            done
+          fi
+          if [ "$VOICES" = "both" ] || [ "$VOICES" = "tw-m" ]; then
+            for f in audio_dl/audio-tw-m-level-*.tar.gz; do
+              tar -xzf "$f" -C audio_dist
+            done
+          fi
+
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          voices = os.environ["VOICES"]
+          parsed_levels = sorted({
+              int(x.strip()) for x in os.environ["LEVELS"].split(",")
+              if x.strip().isdigit() and 1 <= int(x.strip()) <= 7
+          })
+
+          def present_levels(voice_dir: str) -> list[int]:
+              base = Path("audio_dist") / voice_dir
+              if not base.exists():
+                  return []
+              found = []
+              for lvl in parsed_levels:
+                  if any(base.glob(f"L{lvl}-*.mp3")):
+                      found.append(lvl)
+              return found
+
+          avail = {
+              "tw-f": present_levels("tw-f") if voices in ("both", "tw-f") else [],
+              "tw-m": present_levels("tw-m") if voices in ("both", "tw-m") else [],
+          }
+          Path("audio_dist/manifest.json").write_text(
+              json.dumps({"baseUrl": "", "available": avail}, ensure_ascii=False, indent=2),
+              encoding="utf-8",
+          )
+          print("Generated manifest:", json.dumps(avail))
+          PY
+          echo "MP3 count ready for upload: $(find audio_dist -name '*.mp3' | wc -l)"
+
+      - name: Parallel upload to Cloudflare R2
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          BUCKET_NAME: ${{ inputs.bucket_name }}
+        run: |
+          mkdir -p ~/.config/rclone
+          cat > ~/.config/rclone/rclone.conf <<EOF
+          [r2]
+          type = s3
+          provider = Cloudflare
+          access_key_id = ${R2_ACCESS_KEY_ID}
+          secret_access_key = ${R2_SECRET_ACCESS_KEY}
+          endpoint = https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com
+          acl = private
+          no_check_bucket = true
+          EOF
+
+          rclone copy audio_dist "r2:${BUCKET_NAME}" \
+            --exclude "manifest.json" \
+            --header-upload "Cache-Control: public, max-age=31536000, immutable" \
+            --transfers 48 \
+            --checkers 48 \
+            --fast-list \
+            --stats 15s
+
+          rclone copyto audio_dist/manifest.json "r2:${BUCKET_NAME}/manifest.json" \
+            --header-upload "Cache-Control: public, max-age=300" \
+            --header-upload "Content-Type: application/json; charset=utf-8"
+
+          echo "Upload complete! Ensure mandarin-listen Worker binds AUDIO_BUCKET -> ${BUCKET_NAME}."

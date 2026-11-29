@@ -36,4 +36,29 @@
 5. **Context Sentence Listening** (`ML-CTX-01/02/03/00`).
 6. **Commute Ear-Training Loop** (`ML-COMM-01/02`) with 3-word Blob prefetch, persistent Cache Storage, pure-MP3 default pattern, and lockscreen Media Session controls.
 7. **Explorer, Mistake Bank, Affixes/Appendix, Anonymous Sync & Global Daily Trends** (`ML-HOME`, `ML-LIB-01..04`).
-8. **Screen Code Debug Mode** (`ML-*` / `MLM-*`, `?debug=1` / `?debug=list` / `?debug=0`) + full third-party license modal (`MLM-LICENSE`).
+8. **Screen Code Debug Mode** (`ML-*` / `MLM-*`, `?debug=1` / `?debug=list` / `?debug=0`) + full third-party license modal (`MLM-LICENSE`). See [`docs/SCREEN_CODES.md`](docs/SCREEN_CODES.md).
+
+## Development & Verification
+
+```bash
+# Run local static preview (http://localhost:4174)
+npm run dev
+
+# Rebuild the 7-level TBCL 2026 dataset from official NAER / CC-CEDICT / Tatoeba archives
+python3 scripts/build_dataset.py --download --raw-dir raw --out-dir public/data
+
+# Verify dataset integrity & coverage (13,290 words, 100% EN/Pinyin/Zhuyin, cloze masking, tone traps)
+npm run verify-data
+
+# Run all unit tests + syntax checks
+npm run check
+```
+
+## Cloudflare Deployment & Audio Packs
+
+1. Create independent D1 database `mandarin-listen-d1` and replace `REPLACE_WITH_D1_DATABASE_ID` in `wrangler.jsonc`.
+2. Apply migrations: `npx wrangler d1 migrations apply mandarin-listen-d1 --remote`.
+3. Create independent R2 bucket `mandarin-listen-audio` (bound as `AUDIO_BUCKET` in `wrangler.jsonc`).
+4. Deploy Worker + Static Assets: `npx wrangler deploy`, bind custom domain `mandarin-listen.fiveinc.studio`.
+5. Generate Taiwanese Mandarin Neural MP3 packs (`scripts/generate_audio.py`) onto the `audio-packs` orphan branch and run the **Upload Pre-Recorded Taiwanese Mandarin MP3s to Cloudflare R2** GitHub Actions workflow (`.github/workflows/upload-audio-r2.yml`).
+

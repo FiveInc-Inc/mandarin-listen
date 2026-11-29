@@ -1,0 +1,20 @@
+{
+  "name": "MandarinListen — Taiwanese Traditional Mandarin Listening PWA",
+  "short_name": "MandarinListen",
+  "description": "5 minutes a day to train your ear for authentic Taiwanese Traditional Mandarin. Aligned with NAER TBCL 2026 (13,290 words across 7 levels) with Pinyin/Zhuyin toggle, tone-minimal-pair traps, sentence cloze, and commute loop.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F9F7F2",
+  "theme_color": "#115E59",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
