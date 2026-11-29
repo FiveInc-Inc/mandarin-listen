@@ -29,39 +29,52 @@ import { getSavedSyncCode, setSavedSyncCode, syncWithCloud } from "./sync-client
 import { generateSyncCode, normalizeSyncCode } from "./sync-logic.js";
 import { initScreenCodeDebugger } from "./screen-code.js";
 import { StatsCollector } from "./stats-client.js";
+import {
+  applyDomTranslations,
+  detectDefaultLocale,
+  normalizeLocale,
+  SUPPORTED_LOCALES,
+  t,
+} from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
 
 const THEMES = [
-  { key: "paper", label: "Paper" },
-  { key: "dark", label: "Dark" },
-  { key: "eink", label: "E-Ink" },
+  { key: "paper", i18nKey: "themePaper" },
+  { key: "dark", i18nKey: "themeDark" },
+  { key: "eink", i18nKey: "themeEink" },
 ];
 
 const SCRIPT_MODES = [
-  { key: "pinyin", label: "Pinyin", desc: "Hanyu Pinyin" },
-  { key: "zhuyin", label: "ㄅㄆㄇ", desc: "Zhuyin (Bopomofo)" },
-  { key: "both", label: "Both", desc: "Pinyin + Zhuyin" },
-  { key: "hanzi", label: "漢字", desc: "Hanzi Only" },
+  { key: "pinyin", label: "Pinyin", i18nKey: "scriptPinyinDesc" },
+  { key: "zhuyin", label: "ㄅㄆㄇ", i18nKey: "scriptZhuyinDesc" },
+  { key: "both", label: "Both", i18nKey: "scriptBothDesc" },
+  { key: "hanzi", label: "漢字", i18nKey: "scriptHanziDesc" },
 ];
 
 const RATES = [0.75, 0.9, 1.0, 1.15];
 
-const SCOPE_LABELS = {
-  bandA: "Band A · L1–L3",
-  bandB: "Band B · L4–L5",
-  bandC: "Band C · L6–L7",
-  all: "All 7 Levels",
-  1: "Level 1",
-  2: "Level 2",
-  3: "Level 3",
-  4: "Level 4",
-  5: "Level 5",
-  6: "Level 6",
-  7: "Level 7",
-  traps: "Tone Traps",
-  mistakes: "Mistake Bank",
-};
+function getLang() {
+  if (state?.settings?.uiLang) {
+    return normalizeLocale(state.settings.uiLang);
+  }
+  return detectDefaultLocale();
+}
+
+function tr(key, params) {
+  return t(getLang(), key, params);
+}
+
+function getScopeLabel(scope) {
+  if (scope === "bandA") return tr("scopeBandA");
+  if (scope === "bandB") return tr("scopeBandB");
+  if (scope === "bandC") return tr("scopeBandC");
+  if (scope === "traps") return tr("scopeTraps");
+  if (scope === "mistakes") return tr("scopeMistakes");
+  if (scope === "all") return tr("scopeAll");
+  if (/^[1-7]$/.test(String(scope))) return tr("scopeLevel", { lvl: scope });
+  return String(scope);
+}
 
 const store = new DataStore();
 const audio = new AudioEngine();
@@ -130,7 +143,9 @@ function phoneticText(wordItem) {
 
 function applyHeaderSettings() {
   const { voice, scriptAid, rate, theme } = state.settings;
+  const lang = getLang();
   document.documentElement.setAttribute("data-theme", theme);
+  applyDomTranslations(lang);
   audio.setConfig({ voice, rate });
 
   const scriptObj = SCRIPT_MODES.find((s) => s.key === scriptAid) || SCRIPT_MODES[0];
@@ -138,11 +153,32 @@ function applyHeaderSettings() {
   $("btn-voice").textContent = voice === "tw-m" ? "TW ♂" : "TW ♀";
   $("btn-rate").textContent = `${rate}x`;
   const themeObj = THEMES.find((t) => t.key === theme) || THEMES[0];
-  $("btn-theme").textContent = themeObj.label;
+  $("btn-theme").textContent = tr(themeObj.i18nKey);
+
+  const langObj = SUPPORTED_LOCALES.find((l) => l.key === lang) || SUPPORTED_LOCALES[0];
+  const langBtn = $("btn-lang");
+  if (langBtn) langBtn.textContent = langObj.short;
+  const langSel = $("setting-ui-lang");
+  if (langSel) langSel.value = lang;
 
   const badge = $("audio-engine-badge");
   if (badge) badge.textContent = audio.getEngineLabel(1);
   screenDebug?.update();
+}
+
+function refreshAllLocaleViews() {
+  applyHeaderSettings();
+  renderSyncUi();
+  if (activeTab === "home") {
+    refreshHome();
+  } else if (activeTab === "commute") {
+    renderCommuteDisplay(commute.playing ? $("commute-phase").textContent : tr("commuteReady"));
+  } else if (activeTab === "library" && library.loaded) {
+    renderLibraryList();
+    renderAppendix();
+  } else if ((activeTab === "blind" || activeTab === "context") && quiz.viewState === "reveal") {
+    renderQuizRevealCard(quiz.lastChosenIdx);
+  }
 }
 
 function refreshVisiblePhonetics() {
@@ -207,8 +243,8 @@ function buildToneTrapsMarkup(wordItem) {
 
   const label =
     wordItem.tt === "homo"
-      ? "⚠ Homophone Twins — same sound & tones, different meaning:"
-      : "⚠ Tone Minimal-Pair Traps — listen & compare tones:";
+      ? tr("trapTitleHomo")
+      : tr("trapTitleTone");
 
   return `
     <div class="tone-trap-box">
@@ -311,10 +347,10 @@ function openWordDetail(wordItem) {
 }
 
 function masteryLabel(st) {
-  if (st === "mastered") return "Mastered";
-  if (st === "mistake") return "Mistake";
-  if (st === "learning") return "Learning";
-  return "New";
+  if (st === "mastered") return tr("masteryMastered");
+  if (st === "mistake") return tr("masteryMistake");
+  if (st === "learning") return tr("masteryLearning");
+  return tr("masteryNew");
 }
 
 function syncViewportLock() {
@@ -380,26 +416,30 @@ async function refreshHome() {
   const goal = state.settings.dailyGoal || 20;
   const pct = Math.min(100, Math.round((todayAct.reviewed / goal) * 100));
   const todayAcc = todayAct.reviewed > 0 ? Math.round((todayAct.correct / todayAct.reviewed) * 100) : null;
+  const accStr = todayAcc !== null ? tr("accSuffix", { acc: todayAcc }) : "";
 
   $("home-streak").textContent = String(streak);
   $("kpi-due").textContent = String(stats.due);
   $("kpi-mistakes").textContent = String(totalStats.mistakes);
   $("kpi-mastered").textContent = String(totalStats.mastered);
   if (todayAct.reviewed >= goal) {
-    $("home-goal-text").textContent = `${todayAct.reviewed} done · Goal met ✓ (${goal}${todayAcc !== null ? ` · ${todayAcc}% acc` : ""})`;
+    $("home-goal-text").textContent = tr("goalMet", { reviewed: todayAct.reviewed, goal, acc: accStr });
   } else {
-    $("home-goal-text").textContent = `${todayAct.reviewed} / ${goal} items${todayAcc !== null ? ` (${todayAcc}% acc)` : ""}`;
+    $("home-goal-text").textContent = tr("goalProgress", { reviewed: todayAct.reviewed, goal, acc: accStr });
   }
   $("home-goal-fill").style.width = `${pct}%`;
 
   if (stats.due > 0) {
-    $("home-headline").textContent = `${stats.due} words waiting for your ears today`;
+    $("home-headline").textContent = tr("homeHeadlineDue", { due: stats.due });
   } else if (todayAct.reviewed >= goal) {
-    $("home-headline").textContent = "Daily 5-minute goal complete!";
+    $("home-headline").textContent = tr("homeHeadlineGoalMet");
   } else {
-    $("home-headline").textContent = `Start today's 5 min in ${SCOPE_LABELS[scope] || scope}`;
+    $("home-headline").textContent = tr("homeHeadlineScope", { scope: getScopeLabel(scope) });
   }
-  $("home-subtitle").textContent = `TBCL 2026 Revised · ${meta.totalEntries.toLocaleString()} words · ${totalStats.studied.toLocaleString()} studied`;
+  $("home-subtitle").textContent = tr("homeSubtitle", {
+    total: meta.totalEntries.toLocaleString(),
+    studied: totalStats.studied.toLocaleString(),
+  });
 
   const listEl = $("home-level-list");
   listEl.innerHTML = meta.levels
@@ -408,18 +448,20 @@ async function refreshHome() {
       const st = computeStats(lvWords, state.progress);
       const lvPct = lvWords.length ? Math.round((st.studied / lvWords.length) * 100) : 0;
       const bandClass = lv.band === "B" ? "band-b" : lv.band === "C" ? "band-c" : "";
+      const bandLabel = lv.band === "A" ? tr("bandBasic") : lv.band === "B" ? tr("bandIntermediate") : tr("bandProficient");
+      const misPart = st.mistakes ? tr("levelRowMistakes", { mistakes: st.mistakes }) : "";
       return `
         <button class="level-row" type="button" data-pick-level="${lv.level}">
           <div style="text-align:left;">
             <div class="level-tag">Level ${lv.level}</div>
-            <span class="level-badge-band ${bandClass}">Band ${lv.band} · ${lv.bandName}</span>
+            <span class="level-badge-band ${bandClass}">Band ${lv.band} · ${bandLabel}</span>
           </div>
           <div>
             <div class="progress-track">
               <div class="progress-fill" style="width:${lvPct}%"></div>
             </div>
             <div class="section-meta" style="text-align:left; margin-top:4px;">
-              Studied ${st.studied} · Mastered ${st.mastered}${st.mistakes ? ` · Mistakes ${st.mistakes}` : ""}
+              ${tr("levelRowStats", { studied: st.studied, mastered: st.mastered, mistakes: misPart })}
             </div>
           </div>
           <div class="level-nums">${lv.count.toLocaleString()}</div>
@@ -433,7 +475,7 @@ async function refreshHome() {
       state.settings.selectedScope = btn.dataset.pickLevel;
       saveState(state);
       refreshHome();
-      showToast(`Scope switched to Level ${btn.dataset.pickLevel}`);
+      showToast(tr("toastScopeSwitched", { lvl: btn.dataset.pickLevel }));
     };
   });
 
@@ -451,7 +493,7 @@ async function loadGlobalTrends({ force = false } = {}) {
   if (!data) {
     const listEl = $("trends-word-list");
     if (listEl && !trendsState.data) {
-      listEl.innerHTML = `<p class="section-meta" style="margin:6px 0 0;">Offline or local preview — global trends load automatically when online.</p>`;
+      listEl.innerHTML = `<p class="section-meta" style="margin:6px 0 0;">${escapeHtml(tr("trendsOffline"))}</p>`;
     }
     return;
   }
@@ -480,18 +522,21 @@ function renderGlobalTrends() {
   totalEl.textContent = `${total.toLocaleString()}`;
   subEl.textContent =
     total > 0
-      ? `Today worldwide (Quiz ${Number(data.quizCount || 0).toLocaleString()} · Commute ${Number(data.commuteCount || 0).toLocaleString()})`
-      : "Fresh day — finish 1 round to kick off today's global board";
+      ? tr("trendsTotalSubLive", {
+          quiz: Number(data.quizCount || 0).toLocaleString(),
+          commute: Number(data.commuteCount || 0).toLocaleString(),
+        })
+      : tr("trendsTotalSubFresh");
   if (metaEl && data.date) {
-    metaEl.textContent = `${data.date} (UTC+8) · 5-min Edge Cache`;
+    metaEl.textContent = tr("trendsMetaLive", { date: data.date });
   }
 
   const isHard = trendsState.tab === "hard";
   const rows = (isHard ? data.hardWords : data.hotWords) || [];
   if (!rows.length) {
-    listEl.innerHTML = `<p class="section-meta" style="margin:6px 0 0;">${
-      isHard ? "No top missed words yet today — try a Blind Listening round!" : "No words logged yet today — finish 1 session to appear here."
-    }</p>`;
+    listEl.innerHTML = `<p class="section-meta" style="margin:6px 0 0;">${escapeHtml(
+      isHard ? tr("trendsEmptyHard") : tr("trendsEmptyHot")
+    )}</p>`;
     return;
   }
 
@@ -501,7 +546,7 @@ function renderGlobalTrends() {
       const w = store.getById(entry.id);
       if (!w) return "";
       const ph = phoneticText(w);
-      const countText = isHard ? `${entry.mistakeCount} misses` : `${entry.count}×`;
+      const countText = isHard ? tr("trendsMisses", { n: entry.mistakeCount }) : `${entry.count}×`;
       return `
         <div class="trend-row">
           <span class="trend-rank ${idx < 3 ? "top" : ""}">${idx + 1}</span>
@@ -585,7 +630,7 @@ function _beginQuizWithWords(mode, overrideScope, allWords) {
   quiz.lastChosenIdx = -1;
 
   const prefix = mode === "blind" ? "blind" : "context";
-  $(`${prefix}-scope-label`).textContent = SCOPE_LABELS[scope] || scope;
+  $(`${prefix}-scope-label`).textContent = getScopeLabel(scope);
   $(`${prefix}-summary`).style.display = "none";
   $(`${prefix}-stage-wrap`).style.display = "block";
 
@@ -596,13 +641,11 @@ function _beginQuizWithWords(mode, overrideScope, allWords) {
     $(`${prefix}-summary`).style.display = "block";
     $(`${prefix}-summary`).innerHTML = `
       <div class="empty-state">
-        <p style="font-size:1.05rem; font-weight:800; margin:0 0 8px;">No matching items in this scope</p>
-        <p style="margin:0 0 16px;">${
-          scope === "mistakes"
-            ? "Awesome! Your Mistake Bank is completely clear."
-            : "Try switching to another TBCL band or level on Home."
-        }</p>
-        <button class="btn btn-primary" type="button" id="${prefix}-empty-home">Back to Home</button>
+        <p style="font-size:1.05rem; font-weight:800; margin:0 0 8px;">${escapeHtml(tr("emptyScopeTitle"))}</p>
+        <p style="margin:0 0 16px;">${escapeHtml(
+          scope === "mistakes" ? tr("emptyScopeMistakes") : tr("emptyScopeOther")
+        )}</p>
+        <button class="btn btn-primary" type="button" id="${prefix}-empty-home">${escapeHtml(tr("btnBackToHome"))}</button>
       </div>
     `;
     $(`${prefix}-empty-home`).onclick = () => switchTab("home");
@@ -660,13 +703,13 @@ function renderQuizQuestion() {
     const hasActiveTrap = quiz.choices.some((c) => c.isTrap);
     const tagEl = $("blind-tag");
     if (hasActiveTrap) {
-      tagEl.textContent = `L${word.lv} · Tone Trap Active — Listen Closely!`;
+      tagEl.textContent = tr("blindTagTrap", { lv: word.lv });
       tagEl.className = "stage-pill warn";
     } else {
-      tagEl.textContent = `L${word.lv} · Blind Mode (Audio First)`;
+      tagEl.textContent = tr("blindTagNormal", { lv: word.lv });
       tagEl.className = "stage-pill";
     }
-    $("blind-hint-line").textContent = "Tap orb to replay (Spacebar)";
+    $("blind-hint-line").textContent = tr("blindHintDefault");
 
     $("blind-choices").innerHTML = quiz.choices
       .map(
@@ -692,8 +735,8 @@ function renderQuizQuestion() {
     const hasActiveTrap = quiz.choices.some((c) => c.isTrap);
     const tagEl = $("context-tag");
     tagEl.textContent = hasActiveTrap
-      ? `L${word.lv} · Context Cloze (Tone Trap Active)`
-      : `L${word.lv} · Catch the missing word in context`;
+      ? tr("contextTagTrap", { lv: word.lv })
+      : tr("contextTagNormal", { lv: word.lv });
     tagEl.className = hasActiveTrap ? "stage-pill warn" : "stage-pill";
 
     if (masked) {
@@ -737,8 +780,8 @@ function renderQuizRevealCard(choiceIdx) {
   const isCorrect = Boolean(chosen && chosen.isCorrect);
   const nextCard = state.progress[word.id];
   const srsHint = isCorrect
-    ? `Next review in ${nextCard?.intervalDays || 1}d`
-    : "Added to Mistake Bank";
+    ? tr("revealSrsOk", { days: nextCard?.intervalDays || 1 })
+    : tr("revealSrsMiss");
 
   const ph = phoneticText(word);
   const toneHint = formatToneHint(word.tones, word.lv);
@@ -760,10 +803,10 @@ function renderQuizRevealCard(choiceIdx) {
   let wrongCompareHtml = "";
   if (!isCorrect && chosen) {
     const chosenPh = formatPhoneticAid(chosen, state.settings.scriptAid || "pinyin") || chosen.py || "";
-    const trapLabel = chosen.isTrap ? " (Tone/Homophone Trap!)" : "";
+    const trapLabel = chosen.isTrap ? tr("revealTrapSuffix") : "";
     wrongCompareHtml = `
       <div class="wrong-compare-box">
-        <strong>✕ You picked${trapLabel}:</strong> ${escapeHtml(chosen.word || "")}${chosenPh ? ` (${escapeHtml(chosenPh)})` : ""} — ${escapeHtml(chosen.en || "")}
+        <strong>${escapeHtml(tr("revealWrongPicked", { trap: trapLabel }))}</strong> ${escapeHtml(chosen.word || "")}${chosenPh ? ` (${escapeHtml(chosenPh)})` : ""} — ${escapeHtml(chosen.en || "")}
       </div>
     `;
   }
@@ -775,8 +818,8 @@ function renderQuizRevealCard(choiceIdx) {
   revealEl.innerHTML = `
     <div class="reveal-scroll-body">
       <div class="reveal-status-bar">
-        <strong style="color:${isCorrect ? "var(--ok)" : "var(--danger)"};">${isCorrect ? "✓ Got it!" : "✕ Listen again & compare"}</strong>
-        <span class="section-meta">TBCL L${escapeHtml(word.lv)} · ${srsHint}</span>
+        <strong style="color:${isCorrect ? "var(--ok)" : "var(--danger)"};">${escapeHtml(isCorrect ? tr("revealCorrect") : tr("revealWrong"))}</strong>
+        <span class="section-meta">TBCL L${escapeHtml(word.lv)} · ${escapeHtml(srsHint)}</span>
       </div>
       <div class="reveal-word-row">
         <span class="reveal-hanzi">${escapeHtml(word.w)}</span>
@@ -790,11 +833,11 @@ function renderQuizRevealCard(choiceIdx) {
       ${exampleHtml}
     </div>
     <div class="reveal-footer">
-      <button id="${prefix}-relisten-word" class="btn btn-sm" type="button">🔊 Word</button>
-      <button id="${prefix}-relisten-slow" class="btn btn-sm" type="button">🐢 Slow</button>
-      ${word.ex ? `<button id="${prefix}-relisten-ex" class="btn btn-sm" type="button">💬 Sentence</button>` : ""}
+      <button id="${prefix}-relisten-word" class="btn btn-sm" type="button">${escapeHtml(tr("btnWord"))}</button>
+      <button id="${prefix}-relisten-slow" class="btn btn-sm" type="button">${escapeHtml(tr("btnSlowShort"))}</button>
+      ${word.ex ? `<button id="${prefix}-relisten-ex" class="btn btn-sm" type="button">${escapeHtml(tr("btnSentence"))}</button>` : ""}
       <button id="${prefix}-next-btn" class="btn btn-primary reveal-next-btn" type="button">
-        ${quiz.idx + 1 >= quiz.queue.length ? "See Results →" : "Next →"}
+        ${escapeHtml(quiz.idx + 1 >= quiz.queue.length ? tr("btnSeeResults") : tr("btnNext"))}
       </button>
     </div>
   `;
@@ -885,7 +928,7 @@ function renderQuizSummary() {
   const missedHtml = quiz.missedWords.length
     ? `
       <div style="margin-top:16px; text-align:left;">
-        <p style="font-weight:700; margin:0 0 8px;">Missed this round (saved to Mistake Bank, ${quiz.missedWords.length}):</p>
+        <p style="font-weight:700; margin:0 0 8px;">${escapeHtml(tr("summaryMissedHead", { n: quiz.missedWords.length }))}</p>
         <div class="word-list">
           ${quiz.missedWords
             .map((w) => {
@@ -908,20 +951,20 @@ function renderQuizSummary() {
         </div>
       </div>
     `
-    : `<p style="color:var(--ok); font-weight:800; margin-top:12px;">100% accurate! Sharp Taiwanese Mandarin ears 🎉</p>`;
+    : `<p style="color:var(--ok); font-weight:800; margin-top:12px;">${escapeHtml(tr("summaryPerfect"))}</p>`;
 
   const box = $(`${prefix}-summary`);
   box.style.display = "block";
   box.innerHTML = `
     <div style="text-align:center;">
-      <p class="hero-greeting" style="margin-bottom:4px;">Session Complete</p>
-      <h3 style="font-size:1.55rem; margin:0 0 6px;">${quiz.correctCount} / ${total} Correct (${acc}%)</h3>
-      <p class="section-meta" style="margin:0;">All SM-2 spaced repetition intervals updated</p>
+      <p class="hero-greeting" style="margin-bottom:4px;">${escapeHtml(tr("summaryBadge"))}</p>
+      <h3 style="font-size:1.55rem; margin:0 0 6px;">${escapeHtml(tr("summaryScore", { correct: quiz.correctCount, total, acc }))}</h3>
+      <p class="section-meta" style="margin:0;">${escapeHtml(tr("summarySub"))}</p>
       ${missedHtml}
       <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:18px;">
-        ${quiz.missedWords.length ? `<button id="${prefix}-retry-missed" class="btn btn-warm" type="button">Drill Missed Words</button>` : ""}
-        <button id="${prefix}-next-round" class="btn btn-primary" type="button">Another Round (${state.settings.sessionSize})</button>
-        <button id="${prefix}-go-home" class="btn" type="button">Home</button>
+        ${quiz.missedWords.length ? `<button id="${prefix}-retry-missed" class="btn btn-warm" type="button">${escapeHtml(tr("btnDrillMissed"))}</button>` : ""}
+        <button id="${prefix}-next-round" class="btn btn-primary" type="button">${escapeHtml(tr("btnAnotherRound", { size: state.settings.sessionSize }))}</button>
+        <button id="${prefix}-go-home" class="btn" type="button">${escapeHtml(tr("btnHome"))}</button>
       </div>
     </div>
   `;
@@ -996,7 +1039,7 @@ async function prepareCommutePreview() {
   commute.list = await buildCommuteList();
   commute.idx = 0;
   prefetchCommuteWindow(0);
-  renderCommuteDisplay("Ready · Tap play to start ear-training loop");
+  renderCommuteDisplay(tr("commuteReady"));
 }
 
 function renderCommuteDisplay(phaseText) {
@@ -1006,13 +1049,17 @@ function renderCommuteDisplay(phaseText) {
 
   const remainStr =
     commute.stopAt > Date.now()
-      ? `${Math.max(1, Math.ceil((commute.stopAt - Date.now()) / 60000))} min left`
-      : "Off";
-  $("commute-counter").textContent = `${commute.list.length ? commute.idx + 1 : 0} / ${commute.list.length} · Sleep timer: ${remainStr}`;
+      ? tr("commuteTimerLeft", { min: Math.max(1, Math.ceil((commute.stopAt - Date.now()) / 60000)) })
+      : tr("commuteTimerOff");
+  $("commute-counter").textContent = tr("commuteCounter", {
+    cur: commute.list.length ? commute.idx + 1 : 0,
+    total: commute.list.length,
+    timer: remainStr,
+  });
 
   if (!item) {
-    $("commute-word").textContent = "Playlist Empty";
-    $("commute-phonetic").textContent = "Select another playlist source below";
+    $("commute-word").textContent = tr("commuteEmptyTitle");
+    $("commute-phonetic").textContent = tr("commuteEmptySub");
     $("commute-en").textContent = "";
     $("commute-ex").textContent = "";
     $("commute-ex-en").textContent = "";
@@ -1236,12 +1283,12 @@ function getFilteredLibraryWords() {
 
 function renderLibraryList() {
   const matched = getFilteredLibraryWords();
-  $("lib-count-label").textContent = `${matched.length.toLocaleString()} words`;
+  $("lib-count-label").textContent = tr("libCount", { n: matched.length.toLocaleString() });
 
   const slice = matched.slice(0, library.limit);
   const listEl = $("lib-word-list");
   if (!slice.length) {
-    listEl.innerHTML = `<div class="empty-state">No vocabulary matches this filter</div>`;
+    listEl.innerHTML = `<div class="empty-state">${escapeHtml(tr("libEmpty"))}</div>`;
     $("lib-load-more").style.display = "none";
     return;
   }
@@ -1362,7 +1409,7 @@ function bindEvents() {
     saveState(state);
     applyHeaderSettings();
     refreshVisiblePhonetics();
-    showToast(`Script Aid: ${next.desc}`);
+    showToast(tr("toastScriptChanged", { desc: tr(next.i18nKey) }));
   };
 
   $("btn-voice").onclick = () => {
@@ -1370,7 +1417,7 @@ function bindEvents() {
     saveState(state);
     applyHeaderSettings();
     if (activeTab === "commute") prefetchCommuteWindow(commute.idx);
-    showToast(`Voice: ${state.settings.voice === "tw-m" ? "Taiwan Male (YunJhe)" : "Taiwan Female (HsiaoChen)"}`);
+    showToast(state.settings.voice === "tw-m" ? tr("toastVoiceMale") : tr("toastVoiceFemale"));
   };
 
   $("btn-rate").onclick = () => {
@@ -1378,7 +1425,7 @@ function bindEvents() {
     state.settings.rate = RATES[(idx + 1) % RATES.length];
     saveState(state);
     applyHeaderSettings();
-    showToast(`Speed set to ${state.settings.rate}x`);
+    showToast(tr("toastRateChanged", { rate: state.settings.rate }));
   };
 
   $("btn-theme").onclick = () => {
@@ -1387,8 +1434,21 @@ function bindEvents() {
     state.settings.theme = next.key;
     saveState(state);
     applyHeaderSettings();
-    showToast(`Theme: ${next.label}`);
+    showToast(tr("toastThemeChanged", { label: tr(next.i18nKey) }));
   };
+
+  const langBtn = $("btn-lang");
+  if (langBtn) {
+    langBtn.onclick = () => {
+      const cur = getLang();
+      const idx = SUPPORTED_LOCALES.findIndex((l) => l.key === cur);
+      const next = SUPPORTED_LOCALES[(idx + 1) % SUPPORTED_LOCALES.length];
+      state.settings.uiLang = next.key;
+      saveState(state);
+      refreshAllLocaleViews();
+      showToast(tr("toastLangChanged", { lang: next.label }));
+    };
+  }
 
   document.querySelectorAll(".nav-item").forEach((btn) => {
     btn.onclick = () => switchTab(btn.dataset.tab);
@@ -1433,7 +1493,7 @@ function bindEvents() {
     const word = quiz.queue[quiz.idx];
     if (!word) return;
     quiz.usedClue = true;
-    $("blind-hint-line").textContent = `Clue: ${formatToneHint(word.tones, word.lv)}`;
+    $("blind-hint-line").textContent = tr("cluePrefix", { hint: formatToneHint(word.tones, word.lv) });
   };
 
   // Context Cloze controls
@@ -1464,14 +1524,14 @@ function bindEvents() {
     commute.idx = (commute.idx - 1 + commute.list.length) % commute.list.length;
     prefetchCommuteWindow(commute.idx);
     if (commute.playing) startCommute();
-    else renderCommuteDisplay("Switched to previous word");
+    else renderCommuteDisplay(tr("commutePaused"));
   };
   $("commute-next-btn").onclick = () => {
     if (!commute.list.length) return;
     commute.idx = (commute.idx + 1) % commute.list.length;
     prefetchCommuteWindow(commute.idx);
     if (commute.playing) startCommute();
-    else renderCommuteDisplay("Switched to next word");
+    else renderCommuteDisplay(tr("commutePaused"));
   };
   ["commute-scope", "commute-shuffle"].forEach((id) => {
     $(id).onchange = async () => {
@@ -1481,7 +1541,7 @@ function bindEvents() {
       commute.idx = 0;
       prefetchCommuteWindow(0);
       if (wasPlaying) startCommute();
-      else renderCommuteDisplay("Playlist updated");
+      else renderCommuteDisplay(tr("commuteReady"));
     };
   });
   $("commute-pattern").onchange = () => {
@@ -1524,15 +1584,26 @@ function bindEvents() {
   };
 
   // Preferences & JSON backup
+  const uiLangSel = $("setting-ui-lang");
+  if (uiLangSel) {
+    uiLangSel.onchange = (e) => {
+      const nextKey = normalizeLocale(e.target.value);
+      const nextObj = SUPPORTED_LOCALES.find((l) => l.key === nextKey) || SUPPORTED_LOCALES[0];
+      state.settings.uiLang = nextKey;
+      saveState(state);
+      refreshAllLocaleViews();
+      showToast(tr("toastLangChanged", { lang: nextObj.label }));
+    };
+  }
   $("setting-session-size").onchange = (e) => {
     state.settings.sessionSize = Number(e.target.value);
     saveState(state);
-    showToast(`Session size set to ${state.settings.sessionSize} items`);
+    showToast(`Session size: ${state.settings.sessionSize}`);
   };
   $("setting-daily-goal").onchange = (e) => {
     state.settings.dailyGoal = Number(e.target.value);
     saveState(state);
-    showToast(`Daily goal set to ${state.settings.dailyGoal} items`);
+    showToast(`Daily goal: ${state.settings.dailyGoal}`);
   };
 
   $("btn-export-backup").onclick = () => {

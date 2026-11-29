@@ -29,7 +29,7 @@
 
 ## Core Product Spec (Mobile-First PWA)
 
-1. **English-first UI** (with Traditional Chinese / multi-language extensibility).
+1. **English-first Multi-Language UI**: Full `English` / `日本語（台湾華語）` / `繁體中文` interface switching (auto-detects Japanese browsers for the Japan TOCFL market; defaults to English globally).
 2. **Script Aid Toggle**: `Pinyin` / `Zhuyin (ㄅㄆㄇ)` / `Both` / `Hanzi Only`.
 3. **Taiwanese Voice Toggle**: `Female (HsiaoChen)` / `Male (YunJhe)`, speed `0.75x / 0.9x / 1.0x / 1.15x`, 3 high-contrast themes (`Paper`, `Dark`, `E-Ink`).
 4. **Blind Listening (4-choice)** with **tone-minimal-pair / homophone traps** (e.g., `買 mǎi` vs `賣 mài`, `睡覺` vs `水餃`) and single-viewport locked reveal layout (`ML-BLIND-01/02/03/00`).
@@ -54,11 +54,18 @@ npm run verify-data
 npm run check
 ```
 
-## Cloudflare Deployment & Audio Packs
+## Cloudflare Deployment & Band A Cold-Start Audio Packs
 
 1. Create independent D1 database `mandarin-listen-d1` and replace `REPLACE_WITH_D1_DATABASE_ID` in `wrangler.jsonc`.
 2. Apply migrations: `npx wrangler d1 migrations apply mandarin-listen-d1 --remote`.
 3. Create independent R2 bucket `mandarin-listen-audio` (bound as `AUDIO_BUCKET` in `wrangler.jsonc`).
 4. Deploy Worker + Static Assets: `npx wrangler deploy`, bind custom domain `mandarin-listen.fiveinc.studio`.
-5. Generate Taiwanese Mandarin Neural MP3 packs (`scripts/generate_audio.py`) onto the `audio-packs` orphan branch and run the **Upload Pre-Recorded Taiwanese Mandarin MP3s to Cloudflare R2** GitHub Actions workflow (`.github/workflows/upload-audio-r2.yml`).
+5. **Band A Cold-Start Audio Packs (L1–L3, 1,269 words / ~5,022 MP3s across Female + Male)**:
+   - **Option A (GitHub Actions one-click)**: Run **Generate Taiwanese Mandarin Audio Packs** (`.github/workflows/generate-audio-packs.yml`) with `band=bandA`, `voices=both`, which automatically builds and commits `audio-tw-f-level-{1..3}.tar.gz` + `audio-tw-m-level-{1..3}.tar.gz` to the orphan `audio-packs` branch.
+   - **Option B (Local residential IP if Edge TTS throttles cloud runners)**:
+     ```bash
+     python3 scripts/generate_audio.py --levels 1 2 3 --voices tw-f tw-m --out-dir ./audio_dist
+     ./scripts/pack_audio_branch.sh ./audio_dist ./audio_packs_out "tw-f tw-m" "1 2 3"
+     ```
+   - Then trigger **Upload Pre-Recorded Taiwanese Mandarin MP3s to Cloudflare R2** (`.github/workflows/upload-audio-r2.yml`) with `levels=1,2,3` (or `1,2,3,4,5,6,7` once Band B/C are added).
 

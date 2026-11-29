@@ -7,6 +7,7 @@ const STORAGE_KEY = "mandarinlisten_state_v1";
 export const DEFAULT_SETTINGS = {
   voice: "tw-f",            // 'tw-f' (HsiaoChen Female) | 'tw-m' (YunJhe Male)
   scriptAid: "pinyin",      // 'pinyin' | 'zhuyin' | 'both' | 'hanzi'
+  uiLang: "",               // '' (auto: ja for Japanese browsers, else en) | 'en' | 'ja' | 'zh-TW'
   rate: 0.9,                // 0.75 | 0.9 | 1.0 | 1.15
   theme: "paper",           // 'paper' | 'dark' | 'eink'
   sessionSize: 15,          // Questions per session

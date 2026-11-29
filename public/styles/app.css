@@ -35,7 +35,7 @@
   --radius-md: 16px;
   --radius-lg: 22px;
   --nav-height: 68px;
-  --font-sans: "Plus Jakarta Sans", "Noto Sans TC", "PingFang TC", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans TC", "Noto Sans JP", "PingFang TC", system-ui, -apple-system, sans-serif;
   --font-zh: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
 }

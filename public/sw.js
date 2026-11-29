@@ -1,4 +1,4 @@
-const CACHE_NAME = "mandarinlisten-v1";
+const CACHE_NAME = "mandarinlisten-v2";
 const AUDIO_CACHE_NAME = "mandarinlisten-audio-v1";
 const APP_SHELL = [
   "./",
@@ -10,6 +10,7 @@ const APP_SHELL = [
   "./js/audio-engine.js",
   "./js/browser-guard.js",
   "./js/data-store.js",
+  "./js/i18n.js",
   "./js/quiz-engine.js",
   "./js/screen-code.js",
   "./js/srs.js",

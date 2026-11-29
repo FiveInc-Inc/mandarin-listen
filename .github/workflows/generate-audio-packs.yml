@@ -1,0 +1,144 @@
+name: Generate Taiwanese Mandarin Audio Packs (audio-packs branch)
+
+on:
+  workflow_dispatch:
+    inputs:
+      band:
+        description: "Preset level range (bandA = L1-L3 fast cold-start; bandB = L4-L5; bandC = L6-L7; custom = use custom_levels)"
+        required: true
+        type: choice
+        default: "bandA"
+        options:
+          - bandA
+          - bandB
+          - bandC
+          - custom
+      custom_levels:
+        description: "Space-separated levels when band=custom (e.g. '1 2 3')"
+        required: false
+        default: "1 2 3"
+      voices:
+        description: "Taiwanese Neural voices to generate"
+        required: true
+        type: choice
+        default: "both"
+        options:
+          - both
+          - tw-f
+          - tw-m
+      concurrency:
+        description: "Concurrent Edge TTS workers"
+        required: true
+        default: "12"
+
+permissions:
+  contents: write
+
+jobs:
+  generate-audio-packs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout main (scripts & TBCL JSON)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Set up Python 3.12 & install edge-tts
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet edge-tts
+
+      - name: Resolve target levels & voices
+        id: cfg
+        env:
+          BAND: ${{ inputs.band }}
+          CUSTOM_LEVELS: ${{ inputs.custom_levels }}
+          VOICES_IN: ${{ inputs.voices }}
+        run: |
+          if [ "$BAND" = "bandA" ]; then
+            LEVELS="1 2 3"
+          elif [ "$BAND" = "bandB" ]; then
+            LEVELS="4 5"
+          elif [ "$BAND" = "bandC" ]; then
+            LEVELS="6 7"
+          else
+            LEVELS="$CUSTOM_LEVELS"
+          fi
+
+          if [ "$VOICES_IN" = "both" ]; then
+            VOICES="tw-f tw-m"
+          else
+            VOICES="$VOICES_IN"
+          fi
+
+          echo "levels=$LEVELS" >> "$GITHUB_OUTPUT"
+          echo "voices=$VOICES" >> "$GITHUB_OUTPUT"
+          echo "Resolved levels=[$LEVELS], voices=[$VOICES]"
+
+      - name: Generate Taiwanese Mandarin Neural MP3s
+        run: |
+          python3 scripts/generate_audio.py \
+            --data-dir public/data \
+            --out-dir ./audio_dist \
+            --levels ${{ steps.cfg.outputs.levels }} \
+            --voices ${{ steps.cfg.outputs.voices }} \
+            --concurrency ${{ inputs.concurrency }} \
+            --base-url ""
+
+      - name: Package per-level tarballs & publish to orphan audio-packs branch
+        env:
+          LEVELS: ${{ steps.cfg.outputs.levels }}
+          VOICES: ${{ steps.cfg.outputs.voices }}
+        run: |
+          ./scripts/pack_audio_branch.sh ./audio_dist ./audio_packs_out "$VOICES" "$LEVELS"
+
+          # Preserve existing packs on audio-packs branch if it already exists
+          git fetch origin audio-packs:refs/remotes/origin/audio-packs || true
+          mkdir -p /tmp/audio_packs_repo
+          cd /tmp/audio_packs_repo
+          git init
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" audio-packs >/dev/null 2>&1; then
+            git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+            git fetch --depth 1 origin audio-packs
+            git checkout -b audio-packs origin/audio-packs
+          else
+            git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+            git checkout --orphan audio-packs
+          fi
+
+          cp -f "$GITHUB_WORKSPACE"/audio_packs_out/*.tar.gz .
+          cp -f "$GITHUB_WORKSPACE"/audio_packs_out/manifest.json .
+
+          # Rebuild cumulative manifest.json across all tarballs present in branch
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          avail = {"tw-f": [], "tw-m": []}
+          for p in sorted(Path(".").glob("audio-*-level-*.tar.gz")):
+              m = re.match(r"^audio-(tw-[fm])-level-([1-7])\.tar\.gz$", p.name)
+              if m:
+                  v, lvl = m.group(1), int(m.group(2))
+                  if lvl not in avail[v]:
+                      avail[v].append(lvl)
+          for v in avail:
+              avail[v].sort()
+          Path("manifest.json").write_text(
+              json.dumps({"baseUrl": "", "available": avail}, ensure_ascii=False, indent=2),
+              encoding="utf-8",
+          )
+          print("Cumulative audio-packs manifest:", json.dumps(avail))
+          PY
+
+          git add audio-*.tar.gz manifest.json
+          if git diff --cached --quiet; then
+            echo "No changes to audio-packs branch."
+          else
+            git commit -m "audio: update packs (voices: ${VOICES}, levels: ${LEVELS})"
+            git push origin audio-packs
+          fi
