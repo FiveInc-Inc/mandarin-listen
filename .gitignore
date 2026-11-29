@@ -1,0 +1,7 @@
+node_modules/
+raw/
+audio_dist/
+audio_dl/
+.wrangler/
+.DS_Store
+*.log
