@@ -7,12 +7,14 @@
 
 set -euo pipefail
 
-SRC_DIR="${1:-./audio_dist}"
-OUT_DIR="${2:-./audio_packs_out}"
+SRC_DIR_IN="${1:-./audio_dist}"
+OUT_DIR_IN="${2:-./audio_packs_out}"
 VOICES="${3:-tw-f tw-m}"
 LEVELS="${4:-1 2 3}"
 
-mkdir -p "$OUT_DIR"
+mkdir -p "$OUT_DIR_IN"
+SRC_DIR="$(cd "$SRC_DIR_IN" && pwd)"
+OUT_DIR="$(cd "$OUT_DIR_IN" && pwd)"
 
 for voice in $VOICES; do
   for lvl in $LEVELS; do

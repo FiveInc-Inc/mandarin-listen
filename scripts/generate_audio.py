@@ -130,6 +130,29 @@ async def run_batch(
                         flush=True,
                     )
 
+            if failed > 0:
+                retry_jobs = [(txt, p) for txt, p in jobs if not (p.exists() and p.stat().st_size > 256)]
+                if retry_jobs:
+                    print(f"  Level {lvl} ({voice_key}): retrying {len(retry_jobs)} failed clips with concurrency=4...", flush=True)
+                    await asyncio.sleep(5)
+                    slow_sem = asyncio.Semaphore(min(4, concurrency))
+                    retry_failed = 0
+                    for start in range(0, len(retry_jobs), 100):
+                        batch = retry_jobs[start : start + 100]
+                        results = await asyncio.gather(
+                            *(synthesize_one(edge_tts, txt, voice_name, p, slow_sem, retries=5) for txt, p in batch)
+                        )
+                        for r in results:
+                            if r == "created":
+                                created += 1
+                            elif r != "skipped":
+                                retry_failed += 1
+                    failed = retry_failed
+                    print(
+                        f"  Level {lvl} ({voice_key}) after retry: created {created} / skipped {skipped} / failed {failed} | {time.time() - t0:.1f}s",
+                        flush=True,
+                    )
+
             if failed == 0 and limit == 0:
                 avail_levels.add(lvl)
 
