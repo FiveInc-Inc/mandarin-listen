@@ -18,7 +18,7 @@
     - Columns: `序號`, `詞語`, `等級`, `注音`, `漢語拼音`, `參考詞（異形詞）`.
 - **English Glosses**: [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict) (`CC BY-SA 4.0`, `https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz`).
 - **Bilingual Example Sentences**: [Tatoeba Project](https://tatoeba.org/) (`CC BY 2.0 FR`, `cmn` + `eng` + `links.tar.bz2`), converted to Taiwan Traditional Chinese via OpenCC (`s2twp`).
-- **Taiwanese Mandarin Neural Voices**: Edge Neural TTS `zh-TW-HsiaoChenNeural` (Female) and `zh-TW-YunJheNeural` (Male), zero Mainland retroflex accent.
+- **Taiwanese Mandarin Neural Voices**: **Official Microsoft Azure AI Speech API** (`zh-TW-HsiaoChenNeural` Female & `zh-TW-YunJheNeural` Male, 24kHz 48kbps MP3, zero Mainland retroflex accent, clean commercial licensing).
 
 ## Target Infrastructure (Cloudflare Workers Paid \$5/mo — \$0 Extra)
 
@@ -60,12 +60,20 @@ npm run check
 2. Apply migrations: `npx wrangler d1 migrations apply mandarin-listen-d1 --remote`.
 3. Create independent R2 bucket `mandarin-listen-audio` (bound as `AUDIO_BUCKET` in `wrangler.jsonc`).
 4. Deploy Worker + Static Assets: `npx wrangler deploy`, bind custom domain `mandarin-listen.fiveinc.studio`.
-5. **Band A Cold-Start Audio Packs (L1–L3, 1,269 words / ~5,022 MP3s across Female + Male)**:
-   - **Option A (GitHub Actions one-click)**: Run **Generate Taiwanese Mandarin Audio Packs** (`.github/workflows/generate-audio-packs.yml`) with `band=bandA`, `voices=both`, which automatically builds and commits `audio-tw-f-level-{1..3}.tar.gz` + `audio-tw-m-level-{1..3}.tar.gz` to the orphan `audio-packs` branch.
-   - **Option B (Local residential IP if Edge TTS throttles cloud runners)**:
+5. **Official Microsoft Azure AI Speech Audio Packs** (`zh-TW-HsiaoChenNeural` + `zh-TW-YunJheNeural`, 100% commercial-ready):
+   - Add GitHub Actions Secrets: `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` (e.g., `eastasia` or `southeastasia`).
+   - Exact one-time synthesis volume (both Female + Male voices combined):
+     - **Band A (L1–L3)**: 5,022 MP3s / **39,688 chars** (~8% of F0 500k/mo free tier, or **~\$0.60** on S0 in ~3 min)
+     - **Band B (L4–L5)**: 15,410 MP3s / **118,058 chars** (~24% of F0 free tier, or **~\$1.77** on S0)
+     - **Band C (L6–L7)**: 23,494 MP3s / **143,842 chars** (~29% of F0 free tier, or **~\$2.16** on S0)
+     - **All 7 Levels (L1–L7)**: 43,926 MP3s / **301,588 chars** (fits in 1 month of F0 free tier, or **~\$4.52** total on S0 in ~20 min)
+   - **Option A (GitHub Actions one-click)**: Run **Generate Taiwanese Mandarin Audio Packs (Azure AI Speech -> audio-packs)** (`.github/workflows/generate-audio-packs.yml`) with `band=bandA` (or `all`), `voices=both`, `azure_tier=s0` (or `f0` with `band=custom` & 1 level at a time). Set `clean_audio_packs=true` on the first run to start a clean `audio-packs` branch.
+   - **Option B (Local CLI)**:
      ```bash
-     python3 scripts/generate_audio.py --levels 1 2 3 --voices tw-f tw-m --out-dir ./audio_dist
+     AZURE_SPEECH_KEY=... AZURE_SPEECH_REGION=eastasia \
+     python3 scripts/generate_audio.py --provider azure --tier s0 --levels 1 2 3 --voices tw-f tw-m --out-dir ./audio_dist --strict
      ./scripts/pack_audio_branch.sh ./audio_dist ./audio_packs_out "tw-f tw-m" "1 2 3"
      ```
-   - Then trigger **Upload Pre-Recorded Taiwanese Mandarin MP3s to Cloudflare R2** (`.github/workflows/upload-audio-r2.yml`) with `levels=1,2,3` (or `1,2,3,4,5,6,7` once Band B/C are added).
+   - Then trigger **Upload Pre-Recorded Taiwanese Mandarin MP3s to Cloudflare R2** (`.github/workflows/upload-audio-r2.yml`) with `levels=1,2,3` (or `1,2,3,4,5,6,7`).
+
 

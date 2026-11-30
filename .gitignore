@@ -5,3 +5,6 @@ audio_dl/
 .wrangler/
 .DS_Store
 *.log
+__pycache__/
+*.pyc
+

@@ -1,10 +1,10 @@
-name: Generate Taiwanese Mandarin Audio Packs (audio-packs branch)
+name: Generate Taiwanese Mandarin Audio Packs (Azure AI Speech -> audio-packs)
 
 on:
   workflow_dispatch:
     inputs:
       band:
-        description: "Preset level range (bandA = L1-L3 fast cold-start; bandB = L4-L5; bandC = L6-L7; custom = use custom_levels)"
+        description: "Preset level range (bandA=L1-L3; bandB=L4-L5; bandC=L6-L7; all=L1-L7; custom=use custom_levels)"
         required: true
         type: choice
         default: "bandA"
@@ -12,13 +12,14 @@ on:
           - bandA
           - bandB
           - bandC
+          - all
           - custom
       custom_levels:
-        description: "Space-separated levels when band=custom (e.g. '1 2 3')"
+        description: "Space-separated levels when band=custom (e.g. '1' for F0 free tier, or '1 2 3')"
         required: false
-        default: "1 2 3"
+        default: "1"
       voices:
-        description: "Taiwanese Neural voices to generate (runs each voice on a fresh runner IP to avoid Edge TTS throttling)"
+        description: "Official Azure Neural voices (zh-TW-HsiaoChenNeural Female + zh-TW-YunJheNeural Male)"
         required: true
         type: choice
         default: "both"
@@ -26,59 +27,111 @@ on:
           - both
           - tw-f
           - tw-m
-      concurrency:
-        description: "Concurrent Edge TTS workers per runner"
+      azure_tier:
+        description: "Azure Speech pricing tier (s0 = Standard fast ~3 min for Band A; f0 = Free 500k chars/mo auto-paced at 18 req/min)"
         required: true
-        default: "10"
+        type: choice
+        default: "s0"
+        options:
+          - s0
+          - f0
+      concurrency:
+        description: "Concurrent Azure TTS requests (used for s0; automatically capped to 2 for f0)"
+        required: true
+        default: "12"
+      clean_audio_packs:
+        description: "Wipe old audio-*.tar.gz on audio-packs branch before publishing (set true on first Azure run to remove old test packs)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
-  generate-tw-f:
-    if: ${{ inputs.voices == 'both' || inputs.voices == 'tw-f' }}
+  generate-audio:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 330
     steps:
+      - name: Verify Azure AI Speech Secrets
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
+        run: |
+          if [ -z "$AZURE_SPEECH_KEY" ] || [ -z "$AZURE_SPEECH_REGION" ]; then
+            echo "::error::Please add AZURE_SPEECH_KEY and AZURE_SPEECH_REGION in GitHub Repo Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          echo "Azure Speech credentials detected (region configured)."
+
       - name: Checkout main (scripts & TBCL JSON)
         uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 1
 
-      - name: Set up Python 3.12 & install edge-tts
+      - name: Set up Python 3.12 & install aiohttp
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install --quiet edge-tts
+      - run: pip install --quiet aiohttp
 
-      - name: Resolve levels
+      - name: Resolve levels & voices
         id: cfg
         env:
           BAND: ${{ inputs.band }}
           CUSTOM_LEVELS: ${{ inputs.custom_levels }}
+          VOICES_IN: ${{ inputs.voices }}
         run: |
           if [ "$BAND" = "bandA" ]; then LEVELS="1 2 3"
           elif [ "$BAND" = "bandB" ]; then LEVELS="4 5"
           elif [ "$BAND" = "bandC" ]; then LEVELS="6 7"
+          elif [ "$BAND" = "all" ]; then LEVELS="1 2 3 4 5 6 7"
           else LEVELS="$CUSTOM_LEVELS"; fi
-          echo "levels=$LEVELS" >> "$GITHUB_OUTPUT"
 
-      - name: Generate Taiwanese Female (zh-TW-HsiaoChenNeural) MP3s
+          if [ "$VOICES_IN" = "both" ]; then VOICES="tw-f tw-m"
+          else VOICES="$VOICES_IN"; fi
+
+          echo "levels=$LEVELS" >> "$GITHUB_OUTPUT"
+          echo "voices=$VOICES" >> "$GITHUB_OUTPUT"
+          echo "Selected levels: $LEVELS | voices: $VOICES"
+
+      - name: Print synthesis plan (clips, characters & quota estimate)
         run: |
           python3 scripts/generate_audio.py \
+            --provider azure \
             --data-dir public/data \
             --out-dir ./audio_dist \
             --levels ${{ steps.cfg.outputs.levels }} \
-            --voices tw-f \
-            --concurrency ${{ inputs.concurrency }} \
-            --base-url ""
+            --voices ${{ steps.cfg.outputs.voices }} \
+            --overwrite \
+            --dry-run
 
-      - name: Package & publish tw-f tarballs to audio-packs branch
+      - name: Synthesize Taiwanese Mandarin MP3s via Official Microsoft Azure AI Speech API
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
+        run: |
+          python3 scripts/generate_audio.py \
+            --provider azure \
+            --tier ${{ inputs.azure_tier }} \
+            --data-dir public/data \
+            --out-dir ./audio_dist \
+            --levels ${{ steps.cfg.outputs.levels }} \
+            --voices ${{ steps.cfg.outputs.voices }} \
+            --concurrency ${{ inputs.concurrency }} \
+            --base-url "" \
+            --overwrite \
+            --strict
+
+      - name: Package & publish official Azure MP3 tarballs to audio-packs branch
         env:
           LEVELS: ${{ steps.cfg.outputs.levels }}
+          VOICES: ${{ steps.cfg.outputs.voices }}
+          CLEAN_PACKS: ${{ inputs.clean_audio_packs }}
+          AZURE_TIER: ${{ inputs.azure_tier }}
         run: |
-          ./scripts/pack_audio_branch.sh ./audio_dist ./audio_packs_out "tw-f" "$LEVELS"
+          ./scripts/pack_audio_branch.sh ./audio_dist ./audio_packs_out "$VOICES" "$LEVELS"
           mkdir -p /tmp/audio_packs_repo
           cd /tmp/audio_packs_repo
           git init
@@ -87,7 +140,10 @@ jobs:
           REMOTE="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
           git remote add origin "$REMOTE"
 
-          if git ls-remote --exit-code --heads origin audio-packs >/dev/null 2>&1; then
+          if [ "$CLEAN_PACKS" = "true" ]; then
+            git checkout --orphan audio-packs
+            echo "Clean publish enabled: rebuilding audio-packs branch cleanly with official Azure AI Speech MP3s."
+          elif git ls-remote --exit-code --heads origin audio-packs >/dev/null 2>&1; then
             git fetch --depth 1 origin audio-packs
             git checkout -b audio-packs origin/audio-packs
           else
@@ -114,94 +170,11 @@ jobs:
           print("Cumulative audio-packs manifest:", json.dumps(avail))
           PY
 
-          git add audio-*.tar.gz manifest.json
-          if ! git diff --cached --quiet; then
-            git commit -m "audio: update tw-f packs (levels: ${LEVELS})"
-            git push origin audio-packs
-          fi
-
-  generate-tw-m:
-    needs: [generate-tw-f]
-    if: ${{ !cancelled() && (inputs.voices == 'both' || inputs.voices == 'tw-m') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - name: Checkout main (scripts & TBCL JSON)
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 1
-
-      - name: Set up Python 3.12 & install edge-tts
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install --quiet edge-tts
-
-      - name: Resolve levels
-        id: cfg
-        env:
-          BAND: ${{ inputs.band }}
-          CUSTOM_LEVELS: ${{ inputs.custom_levels }}
-        run: |
-          if [ "$BAND" = "bandA" ]; then LEVELS="1 2 3"
-          elif [ "$BAND" = "bandB" ]; then LEVELS="4 5"
-          elif [ "$BAND" = "bandC" ]; then LEVELS="6 7"
-          else LEVELS="$CUSTOM_LEVELS"; fi
-          echo "levels=$LEVELS" >> "$GITHUB_OUTPUT"
-
-      - name: Generate Taiwanese Male (zh-TW-YunJheNeural) MP3s
-        run: |
-          python3 scripts/generate_audio.py \
-            --data-dir public/data \
-            --out-dir ./audio_dist \
-            --levels ${{ steps.cfg.outputs.levels }} \
-            --voices tw-m \
-            --concurrency ${{ inputs.concurrency }} \
-            --base-url ""
-
-      - name: Package & publish tw-m tarballs to audio-packs branch
-        env:
-          LEVELS: ${{ steps.cfg.outputs.levels }}
-        run: |
-          ./scripts/pack_audio_branch.sh ./audio_dist ./audio_packs_out "tw-m" "$LEVELS"
-          mkdir -p /tmp/audio_packs_repo
-          cd /tmp/audio_packs_repo
-          git init
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          REMOTE="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
-          git remote add origin "$REMOTE"
-
-          if git ls-remote --exit-code --heads origin audio-packs >/dev/null 2>&1; then
-            git fetch --depth 1 origin audio-packs
-            git checkout -b audio-packs origin/audio-packs
-          else
-            git checkout --orphan audio-packs
-          fi
-
-          cp -f "$GITHUB_WORKSPACE"/audio_packs_out/*.tar.gz .
-          python3 - <<'PY'
-          import json, re
-          from pathlib import Path
-          avail = {"tw-f": [], "tw-m": []}
-          for p in sorted(Path(".").glob("audio-*-level-*.tar.gz")):
-              m = re.match(r"^audio-(tw-[fm])-level-([1-7])\.tar\.gz$", p.name)
-              if m:
-                  v, lvl = m.group(1), int(m.group(2))
-                  if lvl not in avail[v]:
-                      avail[v].append(lvl)
-          for v in avail:
-              avail[v].sort()
-          Path("manifest.json").write_text(
-              json.dumps({"baseUrl": "", "available": avail}, ensure_ascii=False, indent=2),
-              encoding="utf-8",
-          )
-          print("Cumulative audio-packs manifest:", json.dumps(avail))
-          PY
-
-          git add audio-*.tar.gz manifest.json
-          if ! git diff --cached --quiet; then
-            git commit -m "audio: update tw-m packs (levels: ${LEVELS})"
+          git add -A audio-*.tar.gz manifest.json
+          if [ "$CLEAN_PACKS" = "true" ]; then
+            git commit -m "audio: clean publish official Azure Speech packs (tier: ${AZURE_TIER}, voices: ${VOICES}, levels: ${LEVELS})"
+            git push --force origin audio-packs
+          elif ! git diff --cached --quiet; then
+            git commit -m "audio: update official Azure Speech packs (tier: ${AZURE_TIER}, voices: ${VOICES}, levels: ${LEVELS})"
             git push origin audio-packs
           fi
