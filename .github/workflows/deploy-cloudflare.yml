@@ -157,6 +157,48 @@ jobs:
             }
             console.log("Bound custom domain:", j.result.hostname, "->", j.result.service, "(id:", j.result.id + ")");
           '
+
+          # Ensure exact Workers Route overrides any wildcard *.fiveinc.studio/* route
+          ROUTE_PATTERN="${HOSTNAME}/*"
+          ROUTES_JSON=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/workers/routes")
+
+          EXISTING_ROUTE_ID=$(printf '%s' "$ROUTES_JSON" | node -e '
+            const fs = require("fs");
+            const pattern = process.argv[1];
+            const j = JSON.parse(fs.readFileSync(0, "utf8"));
+            if (!j.success) {
+              console.error("Route list failed:", JSON.stringify(j.errors || j));
+              process.exit(1);
+            }
+            const hit = (j.result || []).find((r) => r.pattern === pattern);
+            if (hit && hit.id) process.stdout.write(hit.id);
+          ' "$ROUTE_PATTERN")
+
+          if [ -n "$EXISTING_ROUTE_ID" ]; then
+            ROUTE_RES=$(curl -sS -X PUT \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "{\"pattern\":\"${ROUTE_PATTERN}\",\"script\":\"mandarin-listen\"}" \
+              "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/workers/routes/${EXISTING_ROUTE_ID}")
+          else
+            ROUTE_RES=$(curl -sS -X POST \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "{\"pattern\":\"${ROUTE_PATTERN}\",\"script\":\"mandarin-listen\"}" \
+              "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/workers/routes")
+          fi
+
+          printf '%s\n' "$ROUTE_RES" | node -e '
+            const fs = require("fs");
+            const j = JSON.parse(fs.readFileSync(0, "utf8"));
+            if (!j.success) {
+              console.error("Workers route upsert failed:", JSON.stringify(j.errors || j));
+              process.exit(1);
+            }
+            console.log("Upserted Workers route:", j.result.pattern, "->", j.result.script);
+          '
+
           echo "custom_url=https://${HOSTNAME}" >> "$GITHUB_OUTPUT"
 
       - name: Smoke-test deployed Worker endpoints
