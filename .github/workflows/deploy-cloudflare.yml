@@ -8,6 +8,15 @@ on:
         required: true
         type: boolean
         default: true
+      bind_custom_domain:
+        description: "Bind Custom Domain mandarin-listen.fiveinc.studio (requires Zone DNS + Workers Routes Edit)"
+        required: false
+        type: boolean
+        default: false
+      custom_domain:
+        description: "Custom domain hostname to attach"
+        required: false
+        default: "mandarin-listen.fiveinc.studio"
 
 jobs:
   provision-and-deploy:
@@ -110,6 +119,46 @@ jobs:
           URL=$(printf '%s\n' "$OUT" | grep -Eo 'https://mandarin-listen[^[:space:]]+\.workers\.dev' | head -n 1 || true)
           echo "worker_url=$URL" >> "$GITHUB_OUTPUT"
 
+      - name: Bind Custom Domain to Worker
+        if: ${{ inputs.bind_custom_domain }}
+        id: domain
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          HOSTNAME: ${{ inputs.custom_domain }}
+        run: |
+          ZONE_NAME=$(node -e 'const h=process.argv[1].split("."); console.log(h.slice(-2).join("."));' "$HOSTNAME")
+          ZONES_JSON=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/zones?name=${ZONE_NAME}")
+
+          ZONE_ID=$(printf '%s' "$ZONES_JSON" | node -e '
+            const fs = require("fs");
+            const j = JSON.parse(fs.readFileSync(0, "utf8"));
+            if (!j.success || !j.result || !j.result.length) {
+              console.error("Zone lookup response:", JSON.stringify(j.errors || j));
+              process.exit(1);
+            }
+            process.stdout.write(j.result[0].id);
+          ')
+          echo "Resolved zone ${ZONE_NAME} -> ${ZONE_ID}"
+
+          RES_JSON=$(curl -sS -X PUT \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"environment\":\"production\",\"hostname\":\"${HOSTNAME}\",\"service\":\"mandarin-listen\",\"zone_id\":\"${ZONE_ID}\"}" \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/domains")
+
+          printf '%s\n' "$RES_JSON" | node -e '
+            const fs = require("fs");
+            const j = JSON.parse(fs.readFileSync(0, "utf8"));
+            if (!j.success) {
+              console.error("Custom domain binding failed:", JSON.stringify(j.errors || j));
+              process.exit(1);
+            }
+            console.log("Bound custom domain:", j.result.hostname, "->", j.result.service, "(id:", j.result.id + ")");
+          '
+          echo "custom_url=https://${HOSTNAME}" >> "$GITHUB_OUTPUT"
+
       - name: Smoke-test deployed Worker endpoints
         if: ${{ inputs.deploy_worker && steps.deploy.outputs.worker_url != '' }}
         env:
@@ -131,10 +180,12 @@ jobs:
         env:
           DB_ID: ${{ steps.d1.outputs.database_id }}
           WORKER_URL: ${{ steps.deploy.outputs.worker_url }}
+          CUSTOM_URL: ${{ steps.domain.outputs.custom_url }}
         run: |
           {
             echo "## MandarinListen Cloudflare Provision & Deploy"
             echo "- **D1 Database**: \`mandarin-listen-d1\` (\`$DB_ID\`)"
             echo "- **R2 Bucket**: \`mandarin-listen-audio\`"
             echo "- **Worker URL**: ${WORKER_URL:-'(not deployed)'}"
+            echo "- **Custom Domain**: ${CUSTOM_URL:-'(not requested)'}"
           } >> "$GITHUB_STEP_SUMMARY"
