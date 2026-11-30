@@ -1,0 +1,134 @@
+name: Provision D1/R2 & Deploy MandarinListen to Cloudflare
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_worker:
+        description: "Deploy Worker + Static Assets after ensuring D1 & R2"
+        required: true
+        type: boolean
+        default: true
+
+jobs:
+  provision-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify dataset & run unit tests
+        run: npm run check
+
+      - name: Validate Cloudflare secrets
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN in Actions Secrets."
+            exit 1
+          fi
+
+      - name: Ensure D1 database (mandarin-listen-d1) exists & resolve database_id
+        id: d1
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          get_db_id() {
+            npx --yes wrangler@4 d1 list --json | node -e '
+              const fs = require("fs");
+              const raw = fs.readFileSync(0, "utf8");
+              const list = JSON.parse(raw);
+              const found = list.find((d) => d.name === "mandarin-listen-d1");
+              if (found && found.uuid) process.stdout.write(found.uuid);
+            '
+          }
+
+          DB_ID="$(get_db_id)"
+          if [ -z "$DB_ID" ]; then
+            echo "Creating D1 database mandarin-listen-d1..."
+            npx --yes wrangler@4 d1 create mandarin-listen-d1
+            DB_ID="$(get_db_id)"
+          else
+            echo "D1 database mandarin-listen-d1 already exists."
+          fi
+
+          if [ -z "$DB_ID" ]; then
+            echo "::error::Could not resolve database_id for mandarin-listen-d1."
+            exit 1
+          fi
+
+          echo "database_id=$DB_ID" >> "$GITHUB_OUTPUT"
+          echo "Resolved mandarin-listen-d1 database_id: $DB_ID"
+
+          # Patch wrangler.jsonc in runner workspace with resolved database_id
+          node -e '
+            const fs = require("fs");
+            const dbId = process.argv[1];
+            const raw = fs.readFileSync("wrangler.jsonc", "utf8");
+            const updated = raw.replace(/"database_id":\s*"[^"]+"/, `"database_id": "${dbId}"`);
+            fs.writeFileSync("wrangler.jsonc", updated, "utf8");
+          ' "$DB_ID"
+
+      - name: Apply D1 migrations remotely
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CI: "true"
+        run: |
+          npx --yes wrangler@4 d1 migrations apply mandarin-listen-d1 --remote
+
+      - name: Ensure R2 bucket (mandarin-listen-audio) exists
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if npx --yes wrangler@4 r2 bucket list | grep -q "mandarin-listen-audio"; then
+            echo "R2 bucket mandarin-listen-audio already exists."
+          else
+            echo "Creating R2 bucket mandarin-listen-audio..."
+            npx --yes wrangler@4 r2 bucket create mandarin-listen-audio
+          fi
+
+      - name: Deploy Worker + Static Assets
+        if: ${{ inputs.deploy_worker }}
+        id: deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          OUT=$(npx --yes wrangler@4 deploy 2>&1 | tee /dev/stderr)
+          URL=$(printf '%s\n' "$OUT" | grep -Eo 'https://mandarin-listen[^[:space:]]+\.workers\.dev' | head -n 1 || true)
+          echo "worker_url=$URL" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke-test deployed Worker endpoints
+        if: ${{ inputs.deploy_worker && steps.deploy.outputs.worker_url != '' }}
+        env:
+          WORKER_URL: ${{ steps.deploy.outputs.worker_url }}
+        run: |
+          echo "Smoke-testing $WORKER_URL ..."
+          curl -fsS -o /dev/null -w "GET / -> %{http_code}\n" "$WORKER_URL/"
+          curl -fsS -o /dev/null -w "GET /data/meta.json -> %{http_code}\n" "$WORKER_URL/data/meta.json"
+          curl -fsS -w "\nGET /audio/manifest.json -> %{http_code}\n" "$WORKER_URL/audio/manifest.json"
+          curl -fsS -w "\nGET /api/stats/today -> %{http_code}\n" "$WORKER_URL/api/stats/today"
+
+      - name: Write deployment summary
+        env:
+          DB_ID: ${{ steps.d1.outputs.database_id }}
+          WORKER_URL: ${{ steps.deploy.outputs.worker_url }}
+        run: |
+          {
+            echo "## MandarinListen Cloudflare Provision & Deploy"
+            echo "- **D1 Database**: \`mandarin-listen-d1\` (\`$DB_ID\`)"
+            echo "- **R2 Bucket**: \`mandarin-listen-audio\`"
+            echo "- **Worker URL**: ${WORKER_URL:-'(not deployed)'}"
+          } >> "$GITHUB_STEP_SUMMARY"
