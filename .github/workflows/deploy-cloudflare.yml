@@ -116,6 +116,12 @@ jobs:
           WORKER_URL: ${{ steps.deploy.outputs.worker_url }}
         run: |
           echo "Smoke-testing $WORKER_URL ..."
+          for i in 1 2 3 4 5; do
+            code=$(curl -sS -o /dev/null -w "%{http_code}" "$WORKER_URL/" || echo "000")
+            if [ "$code" = "200" ]; then break; fi
+            echo "Waiting for workers.dev propagation (attempt $i, status=$code)..."
+            sleep 3
+          done
           curl -fsS -o /dev/null -w "GET / -> %{http_code}\n" "$WORKER_URL/"
           curl -fsS -o /dev/null -w "GET /data/meta.json -> %{http_code}\n" "$WORKER_URL/data/meta.json"
           curl -fsS -w "\nGET /audio/manifest.json -> %{http_code}\n" "$WORKER_URL/audio/manifest.json"

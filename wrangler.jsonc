@@ -14,7 +14,7 @@
     {
       "binding": "DB",
       "database_name": "mandarin-listen-d1",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "8e1982b8-a5d3-46c7-846a-b2128e3a27f6",
       "migrations_dir": "migrations"
     }
   ],
