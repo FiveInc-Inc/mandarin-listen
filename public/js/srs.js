@@ -92,6 +92,14 @@ export function isDue(card, now = Date.now()) {
   return card.dueAt <= now;
 }
 
+export function isSingleSyllableWord(w) {
+  if (!w) return false;
+  if (Array.isArray(w.tones) && w.tones.length > 0) {
+    return w.tones.length <= 1;
+  }
+  return [...String(w.h || w.w || "").trim()].length <= 1;
+}
+
 /**
  * Build a study session queue:
  * Priority: 1. Due mistakes -> 2. Due reviews -> 3. New words (up to dailyNewLimit)
@@ -105,9 +113,13 @@ export function buildSessionQueue(words, progressMap, options = {}) {
     onlyDue = false,
     onlyToneTraps = false,
     requireExample = false,
+    excludeSingleSyllable = false,
   } = options;
 
   let pool = words;
+  if (excludeSingleSyllable) {
+    pool = pool.filter((w) => !isSingleSyllableWord(w));
+  }
   if (requireExample) {
     pool = pool.filter((w) => w.ex && w.ex.zh && w.ex.match);
   }

@@ -175,6 +175,9 @@ export const MESSAGES = {
     lblUiLang: "Interface Language",
     lblSessionSize: "Questions per Session",
     lblDailyGoal: "Daily Review Goal",
+    lblSingleSyllable: "Single-Syllable Words (1-char)",
+    optSingleOff: "Off — 2+ syllables only (Recommended)",
+    optSingleOn: "On — Include 1-syllable words",
     btnExportBackup: "⬇ Export Backup JSON",
     btnImportBackup: "⬆ Import Backup JSON",
     btnResetProgress: "Reset Local Progress",
@@ -191,6 +194,8 @@ export const MESSAGES = {
     toastRateChanged: "Speed set to {rate}x",
     toastThemeChanged: "Theme: {label}",
     toastScopeSwitched: "Scope switched to Level {lvl}",
+    toastSingleOff: "Single-syllable questions OFF (2+ syllables only)",
+    toastSingleOn: "Single-syllable questions ON (1-char included)",
   },
 
   ja: {
@@ -353,6 +358,9 @@ export const MESSAGES = {
     lblUiLang: "表示言語 (UI Language)",
     lblSessionSize: "1セットの出題数",
     lblDailyGoal: "1日の目標問題数",
+    lblSingleSyllable: "単音節（1文字）の出題",
+    optSingleOff: "オフ — 2文字以上のみ（推奨）",
+    optSingleOn: "オン — 1文字の単語も含める",
     btnExportBackup: "⬇ バックアップJSONを保存",
     btnImportBackup: "⬆ JSONから復元",
     btnResetProgress: "端末の進捗をリセット",
@@ -369,6 +377,8 @@ export const MESSAGES = {
     toastRateChanged: "再生速度を {rate}x に設定",
     toastThemeChanged: "テーマ：{label}",
     toastScopeSwitched: "範囲を Level {lvl} に変更しました",
+    toastSingleOff: "単音節（1文字）の出題をオフにしました（2文字以上のみ）",
+    toastSingleOn: "単音節（1文字）の出題をオンにしました",
   },
 
   "zh-TW": {
@@ -531,6 +541,9 @@ export const MESSAGES = {
     lblUiLang: "介面語言 (UI Language)",
     lblSessionSize: "每次練習題數",
     lblDailyGoal: "每日複習目標",
+    lblSingleSyllable: "單音節（單字）題目",
+    optSingleOff: "關閉 — 僅出 2 字以上詞彙（推薦）",
+    optSingleOn: "開啟 — 包含單字題目",
     btnExportBackup: "⬇ 匯出進度 JSON",
     btnImportBackup: "⬆ 匯入還原 JSON",
     btnResetProgress: "清除本機進度",
@@ -547,6 +560,8 @@ export const MESSAGES = {
     toastRateChanged: "語速已設為 {rate}x",
     toastThemeChanged: "外觀模式：{label}",
     toastScopeSwitched: "練習範圍已切換為 Level {lvl}",
+    toastSingleOff: "已關閉單音（單字）題目，僅練習 2 字以上詞彙",
+    toastSingleOn: "已開啟單音（單字）題目",
   },
 };
 

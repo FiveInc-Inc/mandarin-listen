@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS = {
   selectedScope: "bandA",   // 'bandA' | 'bandB' | 'bandC' | '1'..'7' | 'traps' | 'mistakes' | 'all'
   autoPlay: true,
   commutePattern: "immersive", // 'immersive' | 'intensive' | 'sentence' | 'bilingual'
+  excludeSingleSyllable: true, // Skip ambiguous 1-syllable isolated words in quizzes & commute loop
 };
 
 export function todayDateKey(now = new Date()) {

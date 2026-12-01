@@ -14,7 +14,7 @@ import {
   maskExampleSentence,
   shuffle,
 } from "./quiz-engine.js";
-import { buildSessionQueue, computeStats, getMasteryState, reviewCard } from "./srs.js";
+import { buildSessionQueue, computeStats, getMasteryState, isSingleSyllableWord, reviewCard } from "./srs.js";
 import {
   computeStreak,
   createEmptyState,
@@ -609,6 +609,7 @@ function _beginQuizWithWords(mode, overrideScope, allWords) {
   const scope = overrideScope || state.settings.selectedScope || "bandA";
   const scoped = filterWordsByScope(allWords, scope);
   const requireExample = mode === "context";
+  const excludeSingleSyllable = state.settings.excludeSingleSyllable !== false;
 
   const queue = buildSessionQueue(scoped, state.progress, {
     sessionSize: state.settings.sessionSize || 15,
@@ -616,11 +617,15 @@ function _beginQuizWithWords(mode, overrideScope, allWords) {
     onlyMistakes: scope === "mistakes",
     onlyToneTraps: scope === "traps",
     requireExample,
+    excludeSingleSyllable,
   });
+
+  const basePool = scoped.length >= 20 ? scoped : allWords;
+  const filteredPool = excludeSingleSyllable ? basePool.filter((w) => !isSingleSyllableWord(w)) : basePool;
 
   quiz.mode = mode;
   quiz.queue = queue;
-  quiz.pool = scoped.length >= 20 ? scoped : allWords;
+  quiz.pool = filteredPool.length >= 20 ? filteredPool : allWords.filter((w) => !excludeSingleSyllable || !isSingleSyllableWord(w));
   quiz.idx = 0;
   quiz.answered = false;
   quiz.replays = 0;
@@ -997,17 +1002,25 @@ async function buildCommuteList() {
   const scope = $("commute-scope").value;
   const order = $("commute-shuffle").value;
   const allWords = await store.loadAll();
+  const excludeSingleSyllable = state.settings.excludeSingleSyllable !== false;
 
   let picked = [];
   if (scope === "due") {
-    picked = buildSessionQueue(allWords, state.progress, { sessionSize: 80, onlyDue: true });
+    picked = buildSessionQueue(allWords, state.progress, { sessionSize: 80, onlyDue: true, excludeSingleSyllable });
     if (picked.length < 15) {
-      picked = buildSessionQueue(allWords.filter((w) => w.l <= 3), state.progress, { sessionSize: 80, dailyNewLimit: 40 });
+      picked = buildSessionQueue(allWords.filter((w) => w.l <= 3), state.progress, {
+        sessionSize: 80,
+        dailyNewLimit: 40,
+        excludeSingleSyllable,
+      });
     }
   } else if (scope === "mistakes") {
-    picked = allWords.filter((w) => state.progress[w.id]?.mistake);
+    picked = allWords.filter((w) => state.progress[w.id]?.mistake && (!excludeSingleSyllable || !isSingleSyllableWord(w)));
   } else {
     picked = filterWordsByScope(allWords, scope);
+    if (excludeSingleSyllable) {
+      picked = picked.filter((w) => !isSingleSyllableWord(w));
+    }
   }
 
   if (order === "random") {
@@ -1253,6 +1266,10 @@ async function ensureLibraryLoaded() {
   }
   $("setting-session-size").value = String(state.settings.sessionSize || 15);
   $("setting-daily-goal").value = String(state.settings.dailyGoal || 20);
+  const singleSel = $("setting-single-syllable");
+  if (singleSel) {
+    singleSel.value = state.settings.excludeSingleSyllable === false ? "on" : "off";
+  }
   renderLibraryList();
 }
 
@@ -1605,6 +1622,16 @@ function bindEvents() {
     saveState(state);
     showToast(`Daily goal: ${state.settings.dailyGoal}`);
   };
+  const singleSel = $("setting-single-syllable");
+  if (singleSel) {
+    singleSel.onchange = (e) => {
+      const exclude = e.target.value !== "on";
+      state.settings.excludeSingleSyllable = exclude;
+      saveState(state);
+      commute.list = [];
+      showToast(tr(exclude ? "toastSingleOff" : "toastSingleOn"));
+    };
+  }
 
   $("btn-export-backup").onclick = () => {
     const blob = new Blob([exportBackupJson(state)], { type: "application/json" });

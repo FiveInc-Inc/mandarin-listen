@@ -1,4 +1,4 @@
-const CACHE_NAME = "mandarinlisten-v2";
+const CACHE_NAME = "mandarinlisten-v3";
 const AUDIO_CACHE_NAME = "mandarinlisten-audio-v1";
 const APP_SHELL = [
   "./",

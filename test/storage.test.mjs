@@ -15,6 +15,7 @@ test("DEFAULT_SETTINGS provides Taiwanese Female voice, Pinyin script aid, and p
   assert.equal(DEFAULT_SETTINGS.rate, 0.9);
   assert.equal(DEFAULT_SETTINGS.theme, "paper");
   assert.equal(DEFAULT_SETTINGS.commutePattern, "immersive");
+  assert.equal(DEFAULT_SETTINGS.excludeSingleSyllable, true);
 });
 
 test("computeStreak counts consecutive active days including yesterday grace window", () => {
