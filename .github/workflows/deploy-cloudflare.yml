@@ -1,6 +1,17 @@
 name: Provision D1/R2 & Deploy MandarinListen to Cloudflare
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "public/**"
+      - "src/**"
+      - "functions/**"
+      - "migrations/**"
+      - "wrangler.jsonc"
+      - "package.json"
+      - ".github/workflows/deploy-cloudflare.yml"
   workflow_dispatch:
     inputs:
       deploy_worker:
@@ -17,6 +28,13 @@ on:
         description: "Custom domain hostname to attach"
         required: false
         default: "mandarin-listen.fiveinc.studio"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-cloudflare-main
+  cancel-in-progress: false
 
 jobs:
   provision-and-deploy:
@@ -109,7 +127,7 @@ jobs:
           fi
 
       - name: Deploy Worker + Static Assets
-        if: ${{ inputs.deploy_worker }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_worker }}
         id: deploy
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -120,7 +138,7 @@ jobs:
           echo "worker_url=$URL" >> "$GITHUB_OUTPUT"
 
       - name: Bind Custom Domain to Worker
-        if: ${{ inputs.bind_custom_domain }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.bind_custom_domain }}
         id: domain
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -202,7 +220,7 @@ jobs:
           echo "custom_url=https://${HOSTNAME}" >> "$GITHUB_OUTPUT"
 
       - name: Smoke-test deployed Worker endpoints
-        if: ${{ inputs.deploy_worker && steps.deploy.outputs.worker_url != '' }}
+        if: ${{ (github.event_name == 'push' || inputs.deploy_worker) && steps.deploy.outputs.worker_url != '' }}
         env:
           WORKER_URL: ${{ steps.deploy.outputs.worker_url }}
         run: |
