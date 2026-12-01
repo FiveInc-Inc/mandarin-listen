@@ -65,10 +65,38 @@ export function shuffle(arr, rng = Math.random) {
 }
 
 /**
+ * Check whether two words have identical spoken pronunciation AND identical tones
+ * (e.g., 必需 bìxū [4,1] vs 必須 bìxū [4,1], 城市 chéngshì vs 程式 chéngshì).
+ * Exact homophones cannot be distinguished by isolated audio in Blind Listening
+ * (no sentence context), so they must never be used as Blind Listening distractors.
+ */
+export function isExactHomophone(a, b) {
+  if (!a || !b) return false;
+  const keyA = String(a.pyKey || "").trim().toLowerCase();
+  const keyB = String(b.pyKey || "").trim().toLowerCase();
+  const tonesA = Array.isArray(a.tones) ? a.tones : [];
+  const tonesB = Array.isArray(b.tones) ? b.tones : [];
+  if (keyA && keyB && tonesA.length > 0 && tonesB.length > 0) {
+    if (keyA !== keyB || tonesA.length !== tonesB.length) return false;
+    for (let i = 0; i < tonesA.length; i += 1) {
+      if (tonesA[i] !== tonesB[i]) return false;
+    }
+    return true;
+  }
+  const pyA = String(a.py || "").split("/")[0].trim().toLowerCase();
+  const pyB = String(b.py || "").split("/")[0].trim().toLowerCase();
+  if (pyA && pyB && pyA === pyB) return true;
+  const zyA = String(a.zy || "").split("/")[0].trim();
+  const zyB = String(b.zy || "").split("/")[0].trim();
+  return Boolean(zyA && zyB && zyA === zyB);
+}
+
+/**
  * Build Blind Listening 4-choice options (English meanings).
- * Deliberately injects 1-2 tone-minimal-pair / homophone trap partners (`target.tp`)
- * when available so learners train real Taiwanese Mandarin tone discrimination
- * (e.g., 買 mǎi vs 賣 mài, 睡覺 shuìjiào vs 水餃 shuǐjiǎo).
+ * Deliberately injects 1-2 tone-minimal-pair trap partners (`target.tp`) whose
+ * tones ACTUALLY DIFFER (e.g., 買 mǎi vs 賣 mài, 睡覺 shuìjiào vs 水餃 shuǐjiǎo),
+ * while strictly excluding exact homophones (same syllables AND same tones, e.g.
+ * 必需 bìxū vs 必須 bìxū) which are indistinguishable without sentence context.
  */
 export function buildBlindChoices(target, pool, count = 4, rng = Math.random, byId = null) {
   const lookup =
@@ -80,6 +108,7 @@ export function buildBlindChoices(target, pool, count = 4, rng = Math.random, by
     for (const tid of target.tp) {
       const tw = typeof lookup.get === "function" ? lookup.get(tid) : lookup[tid];
       if (!tw || tw.id === target.id || tw.h === target.h) continue;
+      if (isExactHomophone(target, tw)) continue;
       if (!tw.en || !tw.en.trim()) continue;
       if (hasMeaningOverlap(target.en, tw.en)) continue;
       trapCandidates.push(tw);
@@ -93,6 +122,7 @@ export function buildBlindChoices(target, pool, count = 4, rng = Math.random, by
 
   for (const w of pool) {
     if (w.id === target.id || w.h === target.h) continue;
+    if (isExactHomophone(target, w)) continue;
     if (!w.en || !w.en.trim()) continue;
     if (hasMeaningOverlap(target.en, w.en)) continue;
     if (trapCandidates.some((t) => t.id === w.id)) continue;

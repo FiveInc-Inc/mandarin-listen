@@ -616,6 +616,7 @@ function _beginQuizWithWords(mode, overrideScope, allWords) {
     dailyNewLimit: Math.max(8, Math.round((state.settings.sessionSize || 15) * 0.65)),
     onlyMistakes: scope === "mistakes",
     onlyToneTraps: scope === "traps",
+    excludeHomophoneOnlyTraps: mode === "blind",
     requireExample,
     excludeSingleSyllable,
   });

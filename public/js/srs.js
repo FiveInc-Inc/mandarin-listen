@@ -112,6 +112,7 @@ export function buildSessionQueue(words, progressMap, options = {}) {
     onlyMistakes = false,
     onlyDue = false,
     onlyToneTraps = false,
+    excludeHomophoneOnlyTraps = false,
     requireExample = false,
     excludeSingleSyllable = false,
   } = options;
@@ -124,7 +125,7 @@ export function buildSessionQueue(words, progressMap, options = {}) {
     pool = pool.filter((w) => w.ex && w.ex.zh && w.ex.match);
   }
   if (onlyToneTraps) {
-    pool = pool.filter((w) => Array.isArray(w.tp) && w.tp.length > 0);
+    pool = pool.filter((w) => Array.isArray(w.tp) && w.tp.length > 0 && (!excludeHomophoneOnlyTraps || w.tt !== "homo"));
   }
 
   const mistakesDue = [];

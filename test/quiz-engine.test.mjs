@@ -6,6 +6,7 @@ import {
   formatPhoneticAid,
   formatToneHint,
   hasMeaningOverlap,
+  isExactHomophone,
   maskExampleSentence,
 } from "../public/js/quiz-engine.js";
 
@@ -27,6 +28,8 @@ const SAMPLE_POOL = [
   { id: "L1-0050", w: "老師", h: "老師", l: 1, lv: "1", py: "lǎoshī", zy: "ㄌㄠˇ ㄕ", pyKey: "laoshi", tones: [3, 1], en: "teacher" },
   { id: "L1-0051", w: "朋友", h: "朋友", l: 1, lv: "1", py: "péngyǒu", zy: "ㄆㄥˊ ㄧㄡˇ", pyKey: "pengyou", tones: [2, 3], en: "friend" },
   { id: "L1-0099", w: "購物", h: "購物", l: 1, lv: "1", py: "gòuwù", zy: "ㄍㄡˋ ㄨˋ", pyKey: "gouwu", tones: [4, 4], en: "to purchase goods; shopping" },
+  { id: "L4-0025", w: "必需", h: "必需", l: 4, lv: "4", py: "bìxū", zy: "ㄅㄧˋ ㄒㄩ", pyKey: "bixu", tones: [4, 1], en: "to need; to require; essential", tp: ["L3-0009"], tt: "homo", ex: { zh: "空氣是人類的必需品。", en: "Air is a necessity for humans.", match: "必需" } },
+  { id: "L3-0009", w: "必須／須", h: "必須", l: 3, lv: "3", py: "bìxū / xū", zy: "ㄅㄧˋ ㄒㄩ", pyKey: "bixu", tones: [4, 1], en: "must; to have to", tp: ["L4-0025"], tt: "homo" },
 ];
 
 test("formatPhoneticAid supports all 4 Script Aid modes", () => {
@@ -48,7 +51,16 @@ test("hasMeaningOverlap catches overlapping English glosses and ignores stopword
   assert.equal(hasMeaningOverlap("to buy; to purchase", "to sell; to betray"), false);
 });
 
-test("buildBlindChoices injects tone-minimal-pair traps and avoids synonymous glosses", () => {
+test("isExactHomophone distinguishes exact homophones (必需/必須) from tone minimal pairs (睡覺/水餃)", () => {
+  const bixu1 = SAMPLE_POOL.find((w) => w.id === "L4-0025");
+  const bixu2 = SAMPLE_POOL.find((w) => w.id === "L3-0009");
+  const shuijiao1 = SAMPLE_POOL.find((w) => w.id === "L1-0118");
+  const shuijiao2 = SAMPLE_POOL.find((w) => w.id === "L2-0283");
+  assert.equal(isExactHomophone(bixu1, bixu2), true);
+  assert.equal(isExactHomophone(shuijiao1, shuijiao2), false);
+});
+
+test("buildBlindChoices injects tone-minimal-pair traps, avoids synonymous glosses, and excludes exact homophones", () => {
   const byId = new Map(SAMPLE_POOL.map((w) => [w.id, w]));
   const target = SAMPLE_POOL[0]; // 買 (trap: 賣)
   const choices = buildBlindChoices(target, SAMPLE_POOL, 4, seededRng(7), byId);
@@ -57,6 +69,15 @@ test("buildBlindChoices injects tone-minimal-pair traps and avoids synonymous gl
   assert.equal(choices.filter((c) => c.isCorrect).length, 1);
   assert.ok(choices.some((c) => c.id === "L2-0101" && c.isTrap), "Should inject tone minimal pair 賣 as trap");
   assert.ok(!choices.some((c) => c.id === "L1-0099"), "Should exclude overlapping meaning 'to purchase goods'");
+
+  // Exact homophone 必須 (bìxū) must NEVER appear as a Blind Listening distractor for 必需 (bìxū)
+  const bixuTarget = SAMPLE_POOL.find((w) => w.id === "L4-0025");
+  const bixuChoices = buildBlindChoices(bixuTarget, SAMPLE_POOL, 4, seededRng(13), byId);
+  assert.equal(bixuChoices.length, 4);
+  assert.ok(
+    !bixuChoices.some((c) => c.id === "L3-0009"),
+    "Blind listening must exclude exact homophone 必須 when target is 必需"
+  );
 });
 
 test("maskExampleSentence cleanly masks Mandarin target substring", () => {
@@ -69,7 +90,7 @@ test("maskExampleSentence cleanly masks Mandarin target substring", () => {
   assert.equal(maskExampleSentence({ zh: "今天天氣很好。", match: "水餃" }), null);
 });
 
-test("buildContextChoices prioritizes tone-minimal-pair partner 水餃 for 睡覺", () => {
+test("buildContextChoices prioritizes tone-minimal-pair partner 水餃 for 睡覺 and allows homophone 必須 in context", () => {
   const byId = new Map(SAMPLE_POOL.map((w) => [w.id, w]));
   const target = SAMPLE_POOL[2]; // 睡覺 (trap: 水餃)
   const choices = buildContextChoices(target, SAMPLE_POOL, 4, seededRng(11), byId);
@@ -77,4 +98,11 @@ test("buildContextChoices prioritizes tone-minimal-pair partner 水餃 for 睡�
   assert.equal(choices.length, 4);
   assert.equal(choices.filter((c) => c.isCorrect).length, 1);
   assert.ok(choices.some((c) => c.id === "L2-0283" && c.isTrap), "Should include 水餃 as tone trap distractor");
+
+  const bixuTarget = SAMPLE_POOL.find((w) => w.id === "L4-0025");
+  const ctxChoices = buildContextChoices(bixuTarget, SAMPLE_POOL, 4, seededRng(13), byId);
+  assert.ok(
+    ctxChoices.some((c) => c.id === "L3-0009" && c.isTrap),
+    "Context cloze with full sentence should keep homophone 必須 as a valid context trap"
+  );
 });
